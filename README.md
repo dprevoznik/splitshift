@@ -8,6 +8,8 @@ Fly between bouncing asteroids and cut the arena into smaller rooms. You've got 
 
 ## How to play
 
+Choose **How to Play** on the Home Screen for a quick guide.
+
 Use the **D-pad** to fly, **A** to fire a horizontal divider, and **B** to fire a vertical one. Each shot grows in both directions from the spot where you fired it. You can fly away while it grows. You get your next shot when the current one finishes or breaks.
 
 Each end stops at the first wall it reaches. Until **both ends** reach a wall, the whole line is vulnerable. Even the half that got there first can break if an asteroid touches it. Once the divider is solid, asteroids bounce off it and your ship can fly straight through.
@@ -25,6 +27,10 @@ There are 11 sectors, starting with two asteroids and adding one each time. All 
 | **Hard** | More asteroids and the full speed increase each sector. |
 
 Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot, or **Home Screen** to end the run.
+
+## Themes
+
+Start in Classic. In Campaign, the arena changes as you clear sectors, taking you through Ion Veil, Solar Forge, Pond, and Death Star Run. Clearing every two sectors through Sector 8 unlocks the next theme. Once unlocked, you can equip it for a whole run from **Themes** on the Home Screen.
 
 ## Where it came from
 

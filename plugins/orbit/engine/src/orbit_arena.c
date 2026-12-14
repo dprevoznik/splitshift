@@ -116,6 +116,10 @@ static uint8_t shot_commits(void) {
     orbit_walls[orbit_wall_count++] = *wall;
     for (index = 0; index < orbit_rock_count; ++index) orbit_rocks[index].room = next_rooms[index];
 
+    if (room_counts[old_index] && room_counts[new_index]) {
+        if (room_counts[old_index] == 1) fx_room_lock(old_index, 0);
+        if (room_counts[new_index] == 1) fx_room_lock(new_index, 1);
+    }
     return occupied_rooms == orbit_rock_count;
 }
 

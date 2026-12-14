@@ -187,10 +187,11 @@ static void move_rocks(void) {
         OrbitRock *a = &orbit_rocks[i];
         for (j = i + 1; j < orbit_rock_count; ++j) {
             OrbitRock *b = &orbit_rocks[j];
-            int8_t dx, dy;
+            int16_t dx;
+            int8_t dy;
             uint8_t abs_x, abs_y;
             if (a->room != b->room) continue;
-            dx = (int8_t)(rock_x[j] - rock_x[i]);
+            dx = (int16_t)rock_x[j] - rock_x[i];
             if (dx < -CONTACT_DISTANCE || dx > CONTACT_DISTANCE) continue;
             dy = (int8_t)(rock_y[j] - rock_y[i]);
             if (dy < -CONTACT_DISTANCE || dy > CONTACT_DISTANCE) continue;

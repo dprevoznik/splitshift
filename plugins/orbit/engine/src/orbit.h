@@ -4,10 +4,11 @@
 #include <gb/gb.h>
 #define ORBIT_MAX_ROCKS 12
 #define ORBIT_MAX_WALLS 48
-#define ORBIT_LEFT 16
-#define ORBIT_TOP 14
-#define ORBIT_RIGHT 143
-#define ORBIT_BOTTOM 141
+#define ORBIT_LEFT 2
+#define ORBIT_TOP 9
+#define ORBIT_RIGHT 157
+#define ORBIT_BOTTOM 142
+#define ORBIT_ARENA_COLUMNS ((ORBIT_RIGHT >> 3) - (ORBIT_LEFT >> 3) + 1)
 #define ORBIT_FP_SHIFT 5
 #define ORBIT_FP (1 << ORBIT_FP_SHIFT)
 #define ORBIT_RADIUS 3
@@ -28,7 +29,16 @@ extern uint8_t orbit_rock_count;
 extern int16_t orbit_ship_x, orbit_ship_y;
 extern uint8_t orbit_stun;
 extern uint8_t orbit_pause_choice;
+extern uint8_t orbit_home_choice;
 extern uint8_t orbit_difficulty;
+extern uint8_t orbit_theme;
+extern uint8_t orbit_theme_choice;
+extern uint8_t orbit_theme_unlocked;
+extern uint8_t orbit_theme_cursor;
+extern uint8_t orbit_new_theme;
+void theme_arena_tile(uint8_t theme, uint8_t x, uint8_t y, uint8_t *tile) BANKED;
+void theme_load_sprites(uint8_t theme) BANKED;
+void theme_load_preview(uint8_t theme, uint8_t first_tile) BANKED;
 void arena_reset(void) BANKED;
 void arena_fire(uint8_t vertical, uint8_t x, uint8_t y) BANKED;
 uint8_t arena_tick(void) BANKED; /* Returns 1 when a committed cut clears the level. */
@@ -41,6 +51,7 @@ void fx_clear(void) BANKED;
 void fx_wall_break(uint8_t x, uint8_t y, uint8_t vertical) BANKED;
 void fx_ship_stun(uint8_t x, uint8_t y) BANKED;
 void fx_frame(void) BANKED;
+void fx_room_lock(uint8_t room, uint8_t slot) BANKED;
 void title_music_start(void) BANKED;
 void title_music_tick(void) BANKED;
 void title_music_stop(void) BANKED;
@@ -51,6 +62,20 @@ void title_music_stop(void) BANKED;
 #define ORBIT_WIN 4
 #define ORBIT_PAUSED 5
 #define ORBIT_DIFFICULTY 6
+#define ORBIT_THEMES 7
+#define ORBIT_GUIDE 8
+#define ORBIT_HOME_PLAY 0
+#define ORBIT_HOME_THEMES 1
+#define ORBIT_HOME_GUIDE 2
+#define ORBIT_CLASSIC 0
+#define ORBIT_ION 1
+#define ORBIT_SOLAR 2
+#define ORBIT_POND 3
+#define ORBIT_FORTRESS 4
+#define ORBIT_CAMPAIGN 5
+#define ORBIT_PILOT_FIRST_TILE 184
+#define ORBIT_ROCK_TILE 41
+#define ORBIT_ROCK_ROTATION_TILE 54
 #define ORBIT_EASY 0
 #define ORBIT_MEDIUM 1
 #define ORBIT_HARD 2

@@ -4,6 +4,10 @@
 
 #define SHATTER_SPRITE 20
 #define STUN_SPRITE 23
+#define LOCK_FIRST_SPRITE 26
+#define LOCK_TILE 250
+#define LOCK_PALETTE 4
+#define LOCK_FRAMES 16
 #define FX_FIRST_TILE 246
 #define SHATTER_PALETTE 6
 #define STUN_PALETTE 7
@@ -17,6 +21,8 @@ typedef struct {
 
 static Burst shatter, stun;
 static uint8_t shatter_vertical;
+static uint8_t lock_frames[2];
+static OrbitRoom lock_room[2];
 
 static const uint16_t fx_palettes[] = {
     RGB(0, 0, 0), RGB(18, 3, 10), RGB(31, 8, 21), RGB(31, 28, 30),
@@ -54,19 +60,35 @@ static void hide_burst(uint8_t first) {
 }
 
 void fx_init(void) BANKED {
+    static const uint8_t lock_tile[] = {
+        0,0, 0x7c,0x7c, 0x40,0x40, 0x40,0x40,
+        0x40,0x40, 0x40,0x40, 0,0, 0,0
+    };
+    static const uint16_t lock_palette[] = {
+        RGB(0, 0, 0), RGB(7, 15, 16), RGB(16, 25, 25), RGB(26, 31, 31)
+    };
     uint8_t index;
     VBK_REG = 1;
     set_sprite_data(FX_FIRST_TILE, 4, fx_tiles);
+    set_sprite_data(LOCK_TILE, 1, lock_tile);
     VBK_REG = 0;
+    set_sprite_palette(LOCK_PALETTE, 1, lock_palette);
     set_sprite_palette(SHATTER_PALETTE, 2, fx_palettes);
     for (index = 0; index < 3; ++index) {
         set_sprite_prop(SHATTER_SPRITE + index, S_BANK | SHATTER_PALETTE);
         set_sprite_prop(STUN_SPRITE + index, S_BANK | STUN_PALETTE);
     }
+    for (index = 0; index < 4; ++index) {
+        uint8_t flip = (index & 1) ? S_FLIPX | S_FLIPY : 0;
+        set_sprite_prop(LOCK_FIRST_SPRITE + index, S_BANK | LOCK_PALETTE | flip);
+    }
     fx_clear();
 }
 
 void fx_clear(void) BANKED {
+    uint8_t index;
+    lock_frames[0] = lock_frames[1] = 0;
+    for (index = 0; index < 4; ++index) move_sprite(LOCK_FIRST_SPRITE + index, 0, 0);
     shatter.remaining = 0;
     stun.remaining = 0;
     hide_burst(SHATTER_SPRITE);
@@ -117,7 +139,27 @@ static void draw_stun(void) {
     if (--stun.remaining == 0) hide_burst(STUN_SPRITE);
 }
 
+void fx_room_lock(uint8_t room, uint8_t slot) BANKED {
+    lock_room[slot] = orbit_rooms[room];
+    lock_frames[slot] = LOCK_FRAMES;
+}
+
+static void draw_lock(uint8_t index) {
+    const OrbitRoom *room = &lock_room[index];
+    uint8_t slot = LOCK_FIRST_SPRITE + (index << 1);
+    uint8_t remaining = --lock_frames[index];
+    if (remaining && (remaining & 4u)) {
+        draw_mote(slot, LOCK_TILE, room->left + 4, room->top + 4);
+        draw_mote(slot + 1, LOCK_TILE, room->right - 4, room->bottom - 4);
+    } else {
+        move_sprite(slot, 0, 0);
+        move_sprite(slot + 1, 0, 0);
+    }
+}
+
 void fx_frame(void) BANKED {
     if (shatter.remaining) draw_shatter();
     if (stun.remaining) draw_stun();
+    if (lock_frames[0]) draw_lock(0);
+    if (lock_frames[1]) draw_lock(1);
 }

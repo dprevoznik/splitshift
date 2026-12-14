@@ -9,7 +9,58 @@
 #define GAME_AUDIO_OUTPUTS 0x11u
 
 uint8_t orbit_pause_choice;
+uint8_t orbit_home_choice;
 uint8_t orbit_difficulty = ORBIT_MEDIUM;
+uint8_t orbit_theme;
+uint8_t orbit_theme_choice = ORBIT_CAMPAIGN;
+uint8_t orbit_theme_unlocked;
+uint8_t orbit_theme_cursor;
+uint8_t orbit_new_theme;
+
+/* Splitshift uses the tail of the final MBC5 RAM bank for its settings. */
+#define THEME_SAVE ((volatile uint8_t *)0xbff8u)
+
+static void theme_save_open(void) {
+    *(volatile uint8_t *)0x0000u = 0x0au;
+    *(volatile uint8_t *)0x4000u = 3;
+}
+
+static void theme_save_close(void) {
+    *(volatile uint8_t *)0x4000u = 0;
+    *(volatile uint8_t *)0x0000u = 0;
+}
+
+static void load_theme_progress(void) {
+    theme_save_open();
+    if (THEME_SAVE[0] == 'S' && THEME_SAVE[1] == 'S' && THEME_SAVE[2] == 1) {
+        uint8_t unlocked = THEME_SAVE[3];
+        uint8_t choice = THEME_SAVE[4];
+        if (unlocked <= ORBIT_FORTRESS) orbit_theme_unlocked = unlocked;
+        if (choice <= orbit_theme_unlocked || choice == ORBIT_CAMPAIGN) orbit_theme_choice = choice;
+    }
+    theme_save_close();
+}
+
+static void save_theme_progress(void) {
+    theme_save_open();
+    THEME_SAVE[3] = orbit_theme_unlocked;
+    THEME_SAVE[4] = orbit_theme_choice;
+    THEME_SAVE[2] = 1;
+    THEME_SAVE[1] = 'S';
+    THEME_SAVE[0] = 'S';
+    theme_save_close();
+}
+
+static void theme_input(uint8_t pressed) {
+    if ((pressed & J_UP) && orbit_theme_cursor > 0) --orbit_theme_cursor;
+    if ((pressed & J_DOWN) && orbit_theme_cursor < ORBIT_CAMPAIGN) ++orbit_theme_cursor;
+}
+
+static uint8_t theme_for_level(uint8_t sector) {
+    uint8_t theme = (sector - 1u) >> 1;
+    if (orbit_theme_choice != ORBIT_CAMPAIGN) return orbit_theme_choice;
+    return theme > ORBIT_FORTRESS ? ORBIT_FORTRESS : theme;
+}
 
 static uint16_t seed = 0x70c5u;
 static uint16_t frames_left;
@@ -31,6 +82,8 @@ static void play_tone(uint8_t sweep, uint8_t envelope, uint16_t frequency) {
 
 static void start_level(void) {
     arena_reset();
+    orbit_theme = theme_for_level(level);
+    orbit_new_theme = 0;
     motion_reset(level, seed, orbit_difficulty);
     frames_left = LEVEL_FRAMES;
     second_clock = 0;
@@ -48,6 +101,8 @@ static void show_title(void) {
     arena_reset();
     fx_clear();
     level = 1;
+    orbit_home_choice = ORBIT_HOME_PLAY;
+    orbit_theme = theme_for_level(level);
     state = ORBIT_READY;
     title_music_start();
 }
@@ -77,6 +132,30 @@ static void pause_input(uint8_t pressed) {
     }
 }
 
+static void open_difficulty(void) {
+    difficulty_before_select = orbit_difficulty;
+    state = ORBIT_DIFFICULTY;
+}
+
+static void open_themes(void) {
+    orbit_theme_cursor = orbit_theme_choice;
+    state = ORBIT_THEMES;
+}
+
+static void home_input(uint8_t pressed) {
+    if ((pressed & J_UP) && orbit_home_choice > ORBIT_HOME_PLAY) --orbit_home_choice;
+    if ((pressed & J_DOWN) && orbit_home_choice < ORBIT_HOME_GUIDE) ++orbit_home_choice;
+    if (pressed & J_START) {
+        open_difficulty();
+    } else if (pressed & J_SELECT) {
+        open_themes();
+    } else if (pressed & J_A) {
+        if (orbit_home_choice == ORBIT_HOME_PLAY) open_difficulty();
+        else if (orbit_home_choice == ORBIT_HOME_THEMES) open_themes();
+        else state = ORBIT_GUIDE;
+    }
+}
+
 static void difficulty_input(uint8_t pressed) {
     if (pressed & J_B) {
         orbit_difficulty = difficulty_before_select;
@@ -102,6 +181,8 @@ void splitshift_run(void) BANKED {
     NR51_REG = GAME_AUDIO_OUTPUTS;
     arena_reset();
     motion_reset(level, seed, orbit_difficulty);
+    load_theme_progress();
+    orbit_theme = theme_for_level(level);
     render_init();
     fx_init();
     title_music_start();
@@ -120,11 +201,24 @@ void splitshift_run(void) BANKED {
             pause_input(pressed);
         } else if ((pressed & J_START) && (state == ORBIT_PLAY || state == ORBIT_CLEAR || state == ORBIT_RETRY)) {
             pause_game();
-        } else if (state == ORBIT_READY || state == ORBIT_WIN) {
+        } else if (state == ORBIT_READY) {
+            home_input(pressed);
+        } else if (state == ORBIT_WIN) {
             if (pressed & J_START) {
-                if (state == ORBIT_WIN) show_title();
-                difficulty_before_select = orbit_difficulty;
-                state = ORBIT_DIFFICULTY;
+                show_title();
+                open_difficulty();
+            }
+        } else if (state == ORBIT_GUIDE) {
+            if (pressed & (J_B | J_START)) state = ORBIT_READY;
+        } else if (state == ORBIT_THEMES) {
+            theme_input(pressed);
+            if (pressed & (J_B | J_SELECT)) state = ORBIT_READY;
+            else if ((pressed & (J_A | J_START)) &&
+                     (orbit_theme_cursor <= orbit_theme_unlocked || orbit_theme_cursor == ORBIT_CAMPAIGN)) {
+                orbit_theme_choice = orbit_theme_cursor;
+                orbit_theme = theme_for_level(1);
+                save_theme_progress();
+                state = ORBIT_READY;
             }
         } else if (state == ORBIT_DIFFICULTY) {
             difficulty_input(pressed);
@@ -157,6 +251,11 @@ void splitshift_run(void) BANKED {
                 play_tone(0x2bu, 0x62u, 1680u);
             }
             if (cleared) {
+                uint8_t milestone = level >> 1;
+                if (milestone <= ORBIT_FORTRESS && milestone > orbit_theme_unlocked) {
+                    orbit_new_theme = orbit_theme_unlocked = milestone;
+                    save_theme_progress();
+                }
                 show_result(level + 1u == ORBIT_MAX_ROCKS ? ORBIT_WIN : ORBIT_CLEAR);
             } else if (--frames_left == 0) {
                 show_result(ORBIT_RETRY);
@@ -165,7 +264,8 @@ void splitshift_run(void) BANKED {
             if (state == ORBIT_CLEAR) ++level;
             start_level();
         }
-        if (state == ORBIT_READY || state == ORBIT_DIFFICULTY) title_music_tick();
+        if (state == ORBIT_READY || state == ORBIT_DIFFICULTY ||
+            state == ORBIT_THEMES || state == ORBIT_GUIDE) title_music_tick();
         render_frame(level, seconds, state);
         if (state != ORBIT_PAUSED) fx_frame();
     }
