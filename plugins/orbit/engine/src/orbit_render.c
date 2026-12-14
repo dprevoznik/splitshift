@@ -366,11 +366,11 @@ static void update_lines(void) {
     previous_walls = orbit_wall_count;
 }
 
-static void clear_screen_map(void) {
+static void clear_screen_map(uint8_t rows) {
     uint8_t row;
     memset(map_tiles, 0, sizeof(map_tiles));
     memset(map_palette, 0, sizeof(map_palette));
-    for (row = 0; row < 18; ++row) {
+    for (row = 0; row < rows; ++row) {
         set_bkg_tiles(0, row, 20, 1, map_tiles);
         set_bkg_attributes(0, row, 20, 1, map_palette);
     }
@@ -379,10 +379,11 @@ static void clear_screen_map(void) {
 static void draw_title(void) {
     uint8_t row;
     DISPLAY_OFF;
+    SCY_REG = 0;
     VBK_REG = 1;
     set_bkg_data(TITLE_FIRST_TILE, TITLE_TILE_COUNT, title_tiles);
     VBK_REG = 0;
-    clear_screen_map();
+    clear_screen_map(ORBIT_SCREEN_ROWS);
     memset(map_palette, 8 | 4, TITLE_COLUMNS);
     for (row = 0; row < 11; ++row) {
         set_bkg_tiles(2, row + 1, TITLE_COLUMNS, 1, &title_map[row << 4]);
@@ -440,22 +441,36 @@ static void draw_home_selection(void) {
 static void draw_guide(void) {
     uint8_t icon, palette = 3;
     DISPLAY_OFF;
-    clear_screen_map();
+    SCY_REG = 0;
+    clear_screen_map(ORBIT_GUIDE_ROWS);
     center_text(1, "HOW TO PLAY", 3);
-    center_text(3, "D PAD TO MOVE", 1);
-    write_text(3, 5, "A  HORIZONTAL", 1);
-    write_text(3, 7, "B  VERTICAL", 1);
+    center_text(3, "UP DOWN TO SCROLL", 1);
+    center_text(4, "B BACK", 1);
+
+    center_text(7, "MOVE", 3);
+    center_text(9, "D PAD TO MOVE", 1);
+
+    center_text(12, "MAKE A CUT", 3);
+    write_text(3, 14, "A  HORIZONTAL", 1);
     icon = HORIZONTAL_ICON_TILE;
-    set_bkg_tiles(17, 5, 1, 1, &icon);
-    set_bkg_attributes(17, 5, 1, 1, &palette);
+    set_bkg_tiles(17, 14, 1, 1, &icon);
+    set_bkg_attributes(17, 14, 1, 1, &palette);
+    write_text(3, 16, "B  VERTICAL", 1);
     icon = VERTICAL_ICON_TILE;
-    set_bkg_tiles(17, 7, 1, 1, &icon);
-    set_bkg_attributes(17, 7, 1, 1, &palette);
-    center_text(9, "ONE HAZARD PER BOX", 3);
-    center_text(10, "BEFORE TIME RUNS OUT", 1);
-    center_text(12, "HIT LINE VANISHES", 1);
-    center_text(13, "SHIP HIT STUNS 3 SEC", 1);
-    center_text(16, "B BACK", 3);
+    set_bkg_tiles(17, 16, 1, 1, &icon);
+    set_bkg_attributes(17, 16, 1, 1, &palette);
+    center_text(18, "CUTS GROW BOTH WAYS", 1);
+    center_text(19, "UNTIL THEY HIT WALLS", 1);
+    center_text(20, "HAZARDS BREAK CUTS", 1);
+
+    center_text(22, "COLLISIONS", 3);
+    center_text(23, "A HIT STUNS YOU", 1);
+    center_text(24, "FOR 3 SECONDS", 1);
+
+    center_text(26, "CLEAR THE SECTOR", 3);
+    center_text(27, "ONE HAZARD PER BOX", 1);
+    center_text(28, "BEFORE TIME IS UP", 1);
+    center_text(30, "B BACK", 3);
     DISPLAY_ON;
 }
 
@@ -471,7 +486,7 @@ static void draw_theme_selection(void) {
     previous_theme_cursor = cursor;
 
     DISPLAY_OFF;
-    clear_screen_map();
+    clear_screen_map(ORBIT_SCREEN_ROWS);
     set_theme_palette(preview);
     center_text(1, "THEMES", 1);
     center_text(3, theme_names[cursor], 3);
@@ -566,7 +581,7 @@ static void draw_overlay(uint8_t state) {
             write_text(4, 12, "A OK  B BACK", PAUSE_PALETTE);
             break;
         case ORBIT_DIFFICULTY:
-            clear_screen_map();
+            clear_screen_map(ORBIT_SCREEN_ROWS);
             draw_menu_frame();
             write_text(5, 5, "DIFFICULTY", 3);
             write_text(4, 13, "A OK  B BACK", PAUSE_PALETTE);
@@ -866,7 +881,7 @@ void render_init(void) BANKED {
     set_sprite_tile(BEAM_FIRST_SPRITE + 1, EMITTER_TILE);
     set_sprite_prop(BEAM_FIRST_SPRITE, 2);
     set_sprite_prop(BEAM_FIRST_SPRITE + 1, 2);
-    clear_screen_map();
+    clear_screen_map(ORBIT_SCREEN_ROWS);
     previous_state = 255;
     previous_level = 255;
     previous_theme = 255;
@@ -892,7 +907,7 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
         if (state == ORBIT_PLAY &&
             (previous_state == ORBIT_DIFFICULTY || previous_theme != orbit_theme)) {
             DISPLAY_OFF;
-            clear_screen_map();
+            clear_screen_map(ORBIT_SCREEN_ROWS);
             set_theme_palette(orbit_theme);
             set_bkg_palette(BACKDROP_PALETTE, 1, backdrop_colors[orbit_theme]);
             set_status_palette(orbit_theme);
@@ -945,7 +960,10 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
         draw_home_selection();
         return;
     }
-    if (state == ORBIT_GUIDE) return;
+    if (state == ORBIT_GUIDE) {
+        SCY_REG = orbit_guide_scroll;
+        return;
+    }
     draw_status(level, seconds, orbit_stun != 0 && state == ORBIT_PLAY);
     update_lines();
     draw_actors(state == ORBIT_PLAY || state == ORBIT_CLEAR || state == ORBIT_RETRY, state == ORBIT_PLAY);

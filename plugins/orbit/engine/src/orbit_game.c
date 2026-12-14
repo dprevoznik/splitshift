@@ -10,6 +10,7 @@
 
 uint8_t orbit_pause_choice;
 uint8_t orbit_home_choice;
+uint8_t orbit_guide_scroll;
 uint8_t orbit_difficulty = ORBIT_MEDIUM;
 uint8_t orbit_theme;
 uint8_t orbit_theme_choice = ORBIT_CAMPAIGN;
@@ -152,7 +153,10 @@ static void home_input(uint8_t pressed) {
     } else if (pressed & J_A) {
         if (orbit_home_choice == ORBIT_HOME_PLAY) open_difficulty();
         else if (orbit_home_choice == ORBIT_HOME_THEMES) open_themes();
-        else state = ORBIT_GUIDE;
+        else {
+            orbit_guide_scroll = 0;
+            state = ORBIT_GUIDE;
+        }
     }
 }
 
@@ -209,7 +213,14 @@ void splitshift_run(void) BANKED {
                 open_difficulty();
             }
         } else if (state == ORBIT_GUIDE) {
-            if (pressed & (J_B | J_START)) state = ORBIT_READY;
+            uint8_t direction = held & (J_UP | J_DOWN);
+            if (pressed & (J_B | J_START)) {
+                state = ORBIT_READY;
+            } else if (direction == J_DOWN && orbit_guide_scroll < ORBIT_GUIDE_MAX_SCROLL) {
+                ++orbit_guide_scroll;
+            } else if (direction == J_UP && orbit_guide_scroll > 0) {
+                --orbit_guide_scroll;
+            }
         } else if (state == ORBIT_THEMES) {
             theme_input(pressed);
             if (pressed & (J_B | J_SELECT)) state = ORBIT_READY;

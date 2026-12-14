@@ -30,6 +30,7 @@ extern int16_t orbit_ship_x, orbit_ship_y;
 extern uint8_t orbit_stun;
 extern uint8_t orbit_pause_choice;
 extern uint8_t orbit_home_choice;
+extern uint8_t orbit_guide_scroll;
 extern uint8_t orbit_difficulty;
 extern uint8_t orbit_theme;
 extern uint8_t orbit_theme_choice;
@@ -64,6 +65,9 @@ void title_music_stop(void) BANKED;
 #define ORBIT_DIFFICULTY 6
 #define ORBIT_THEMES 7
 #define ORBIT_GUIDE 8
+#define ORBIT_SCREEN_ROWS 18
+#define ORBIT_GUIDE_ROWS 32
+#define ORBIT_GUIDE_MAX_SCROLL ((ORBIT_GUIDE_ROWS - ORBIT_SCREEN_ROWS) * 8)
 #define ORBIT_HOME_PLAY 0
 #define ORBIT_HOME_THEMES 1
 #define ORBIT_HOME_GUIDE 2
