@@ -11,15 +11,16 @@
 uint8_t orbit_pause_choice;
 uint8_t orbit_home_choice;
 uint8_t orbit_guide_scroll;
-uint8_t orbit_difficulty = ORBIT_MEDIUM;
+uint8_t orbit_difficulty = ORBIT_EASY;
 uint8_t orbit_theme;
-uint8_t orbit_theme_choice = ORBIT_CAMPAIGN;
-uint8_t orbit_theme_unlocked;
+uint8_t orbit_theme_choice = ORBIT_CLASSIC;
+uint8_t orbit_theme_unlocked = ORBIT_SOLAR;
 uint8_t orbit_theme_cursor;
 uint8_t orbit_new_theme;
 
 /* Splitshift uses the tail of the final MBC5 RAM bank for its settings. */
 #define THEME_SAVE ((volatile uint8_t *)0xbff8u)
+#define THEME_SAVE_VERSION 2
 
 static void theme_save_open(void) {
     *(volatile uint8_t *)0x0000u = 0x0au;
@@ -31,36 +32,45 @@ static void theme_save_close(void) {
     *(volatile uint8_t *)0x0000u = 0;
 }
 
-static void load_theme_progress(void) {
-    theme_save_open();
-    if (THEME_SAVE[0] == 'S' && THEME_SAVE[1] == 'S' && THEME_SAVE[2] == 1) {
-        uint8_t unlocked = THEME_SAVE[3];
-        uint8_t choice = THEME_SAVE[4];
-        if (unlocked <= ORBIT_FORTRESS) orbit_theme_unlocked = unlocked;
-        if (choice <= orbit_theme_unlocked || choice == ORBIT_CAMPAIGN) orbit_theme_choice = choice;
-    }
-    theme_save_close();
-}
-
 static void save_theme_progress(void) {
     theme_save_open();
     THEME_SAVE[3] = orbit_theme_unlocked;
     THEME_SAVE[4] = orbit_theme_choice;
-    THEME_SAVE[2] = 1;
+    THEME_SAVE[2] = THEME_SAVE_VERSION;
     THEME_SAVE[1] = 'S';
     THEME_SAVE[0] = 'S';
     theme_save_close();
 }
 
-static void theme_input(uint8_t pressed) {
-    if ((pressed & J_UP) && orbit_theme_cursor > 0) --orbit_theme_cursor;
-    if ((pressed & J_DOWN) && orbit_theme_cursor < ORBIT_CAMPAIGN) ++orbit_theme_cursor;
+static void load_theme_progress(void) {
+    uint8_t migrate = 0;
+    theme_save_open();
+    if (THEME_SAVE[0] == 'S' && THEME_SAVE[1] == 'S') {
+        uint8_t version = THEME_SAVE[2];
+        uint8_t unlocked = THEME_SAVE[3];
+        uint8_t choice = THEME_SAVE[4];
+        if (version == THEME_SAVE_VERSION) {
+            if (unlocked >= ORBIT_SOLAR && unlocked <= ORBIT_FORTRESS) {
+                orbit_theme_unlocked = unlocked;
+            }
+            if (choice <= orbit_theme_unlocked) orbit_theme_choice = choice;
+        } else if (version == 1) {
+            /* Old sector milestones did not record a completed run. */
+            if (choice <= ORBIT_SOLAR) orbit_theme_choice = choice;
+            migrate = 1;
+        }
+    }
+    theme_save_close();
+    if (migrate) save_theme_progress();
 }
 
-static uint8_t theme_for_level(uint8_t sector) {
-    uint8_t theme = (sector - 1u) >> 1;
-    if (orbit_theme_choice != ORBIT_CAMPAIGN) return orbit_theme_choice;
-    return theme > ORBIT_FORTRESS ? ORBIT_FORTRESS : theme;
+static void theme_input(uint8_t pressed) {
+    uint8_t direction = pressed & (J_LEFT | J_RIGHT);
+    if (direction == J_LEFT && orbit_theme_cursor > ORBIT_CLASSIC) {
+        --orbit_theme_cursor;
+    } else if (direction == J_RIGHT && orbit_theme_cursor < ORBIT_FORTRESS) {
+        ++orbit_theme_cursor;
+    }
 }
 
 static uint16_t seed = 0x70c5u;
@@ -72,6 +82,11 @@ static uint8_t state = ORBIT_READY;
 static uint8_t result_frames;
 static uint8_t paused_from;
 static uint8_t difficulty_before_select;
+static volatile uint8_t vblank_count;
+
+static void count_vblank(void) NONBANKED {
+    ++vblank_count;
+}
 
 static void play_tone(uint8_t sweep, uint8_t envelope, uint16_t frequency) {
     NR10_REG = sweep;
@@ -83,7 +98,7 @@ static void play_tone(uint8_t sweep, uint8_t envelope, uint16_t frequency) {
 
 static void start_level(void) {
     arena_reset();
-    orbit_theme = theme_for_level(level);
+    orbit_theme = orbit_theme_choice;
     orbit_new_theme = 0;
     motion_reset(level, seed, orbit_difficulty);
     frames_left = LEVEL_FRAMES;
@@ -103,7 +118,7 @@ static void show_title(void) {
     fx_clear();
     level = 1;
     orbit_home_choice = ORBIT_HOME_PLAY;
-    orbit_theme = theme_for_level(level);
+    orbit_theme = orbit_theme_choice;
     state = ORBIT_READY;
     title_music_start();
 }
@@ -165,17 +180,20 @@ static void difficulty_input(uint8_t pressed) {
         orbit_difficulty = difficulty_before_select;
         state = ORBIT_READY;
     } else if (pressed & (J_A | J_START)) {
-        title_music_stop();
-        start_level();
+        if (orbit_difficulty == ORBIT_EASY || orbit_theme_unlocked >= ORBIT_POND) {
+            title_music_stop();
+            start_level();
+        }
     } else if ((pressed & J_UP) && orbit_difficulty > ORBIT_EASY) {
         --orbit_difficulty;
-    } else if ((pressed & J_DOWN) && orbit_difficulty < ORBIT_HARD) {
+    } else if ((pressed & J_DOWN) && orbit_difficulty < ORBIT_MEDIUM) {
         ++orbit_difficulty;
     }
 }
 
 void splitshift_run(void) BANKED {
     uint8_t previous = 0;
+    uint8_t processed_frame;
     uint8_t held, pressed, can_fire;
     uint8_t ship_x, ship_y;
     uint8_t was_stunned, was_firing, prior_walls, cleared;
@@ -186,13 +204,24 @@ void splitshift_run(void) BANKED {
     arena_reset();
     motion_reset(level, seed, orbit_difficulty);
     load_theme_progress();
-    orbit_theme = theme_for_level(level);
+    orbit_theme = orbit_theme_choice;
     render_init();
     fx_init();
     title_music_start();
+    add_VBL(count_vblank);
+    processed_frame = vblank_count;
 
     while (1) {
-        vsync();
+        uint8_t prior_state = state;
+        uint8_t now = vblank_count;
+        if (processed_frame == now) {
+            vsync();
+            now = vblank_count;
+        }
+        /* A redraw that crosses VBlank must not force us to wait for another
+         * one before advancing play. Keep at most two updates of backlog. */
+        if ((uint8_t)(now - processed_frame) > 2u) processed_frame = now - 2u;
+        ++processed_frame;
         held = joypad();
         pressed = held & ~previous;
         previous = held;
@@ -211,6 +240,7 @@ void splitshift_run(void) BANKED {
             if (pressed & J_START) {
                 show_title();
                 open_difficulty();
+                if (orbit_new_theme == ORBIT_POND) orbit_difficulty = ORBIT_MEDIUM;
             }
         } else if (state == ORBIT_GUIDE) {
             uint8_t direction = held & (J_UP | J_DOWN);
@@ -225,9 +255,9 @@ void splitshift_run(void) BANKED {
             theme_input(pressed);
             if (pressed & (J_B | J_SELECT)) state = ORBIT_READY;
             else if ((pressed & (J_A | J_START)) &&
-                     (orbit_theme_cursor <= orbit_theme_unlocked || orbit_theme_cursor == ORBIT_CAMPAIGN)) {
+                     orbit_theme_cursor <= orbit_theme_unlocked) {
                 orbit_theme_choice = orbit_theme_cursor;
-                orbit_theme = theme_for_level(1);
+                orbit_theme = orbit_theme_choice;
                 save_theme_progress();
                 state = ORBIT_READY;
             }
@@ -262,12 +292,16 @@ void splitshift_run(void) BANKED {
                 play_tone(0x2bu, 0x62u, 1680u);
             }
             if (cleared) {
-                uint8_t milestone = level >> 1;
-                if (milestone <= ORBIT_FORTRESS && milestone > orbit_theme_unlocked) {
-                    orbit_new_theme = orbit_theme_unlocked = milestone;
-                    save_theme_progress();
+                if (level + 1u == ORBIT_MAX_ROCKS) {
+                    uint8_t reward = orbit_difficulty == ORBIT_MEDIUM ? ORBIT_FORTRESS : ORBIT_POND;
+                    if (reward > orbit_theme_unlocked) {
+                        orbit_new_theme = orbit_theme_unlocked = reward;
+                        save_theme_progress();
+                    }
+                    show_result(ORBIT_WIN);
+                } else {
+                    show_result(ORBIT_CLEAR);
                 }
-                show_result(level + 1u == ORBIT_MAX_ROCKS ? ORBIT_WIN : ORBIT_CLEAR);
             } else if (--frames_left == 0) {
                 show_result(ORBIT_RETRY);
             }
@@ -279,5 +313,6 @@ void splitshift_run(void) BANKED {
             state == ORBIT_THEMES || state == ORBIT_GUIDE) title_music_tick();
         render_frame(level, seconds, state);
         if (state != ORBIT_PAUSED) fx_frame();
+        if (state != ORBIT_PLAY || prior_state != ORBIT_PLAY) processed_frame = vblank_count;
     }
 }

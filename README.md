@@ -18,19 +18,18 @@ Hit an asteroid with your ship and you're stunned for three seconds. The clock k
 
 ## Pick your difficulty
 
-There are 11 sectors, starting with two asteroids and adding one each time. All three modes start at the same speed.
+Each run has 11 sectors. You begin with two asteroids and face one more in each new sector.
 
-| Mode | What happens as you advance |
-| --- | --- |
-| **Easy** | More asteroids at the opening speed. |
-| **Medium** | More asteroids, with half of Hard's speed increase. |
-| **Hard** | More asteroids and the full speed increase each sector. |
+- **Easy** is available from the start. Asteroids keep their opening speed as their numbers increase.
+- **Medium (New Game+)** unlocks after you finish Easy. It starts at the same speed and ramps up gradually between sectors.
 
 Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot, or **Home Screen** to end the run.
 
 ## Themes
 
-Start in Classic. In Campaign, the arena changes as you clear sectors, taking you through Ion Veil, Solar Forge, Pond, and Death Star Run. Clearing every two sectors through Sector 8 unlocks the next theme. Once unlocked, you can equip it for a whole run from **Themes** on the Home Screen.
+Open **Themes** from the Home Screen, use **Left** and **Right** to browse, and press **A** to equip an available theme. Your choice stays equipped for the whole run.
+
+**Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Finish **Easy** to unlock **Pond**, then finish **Medium** to unlock **Death Star Run**. Unlocks and your equipped theme are saved on your cartridge or emulator.
 
 ## Where it came from
 

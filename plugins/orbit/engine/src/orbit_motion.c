@@ -46,17 +46,14 @@ static uint8_t spawn_clear(uint8_t x, uint8_t y, uint8_t count) {
     return 1;
 }
 
-static int16_t heading_velocity(uint8_t heading, uint8_t hard_speed, uint8_t difficulty) {
+static int16_t heading_velocity(uint8_t heading, uint8_t speed_increase) {
     uint8_t easy = (SECTOR_ONE_SPEED * heading + 8) >> 4;
-    uint8_t hard = (hard_speed * heading + 8) >> 4;
-    /* Preserve the original 1/16-pixel heading quantization. At 1/32-pixel
-     * precision, summing the old components gives Medium's exact midpoint. */
-    if (difficulty == ORBIT_EASY) return easy * 2;
-    if (difficulty == ORBIT_MEDIUM) return easy + hard;
-    return hard * 2;
+    /* Keep the original Easy components. Apply Medium's ramp separately at
+     * the simulation's 1/32-pixel precision. */
+    return easy * 2 + ((speed_increase * heading + 8) >> 4);
 }
 
-static void spawn_rock(uint8_t index, uint8_t hard_speed, uint8_t difficulty) {
+static void spawn_rock(uint8_t index, uint8_t speed_increase) {
     static const uint8_t headings[][2] = {{16, 0}, {15, 6}, {11, 11}, {6, 15}, {0, 16}};
     OrbitRock *rock = &orbit_rocks[index];
     uint8_t attempt, x, y, heading, signs;
@@ -86,24 +83,24 @@ static void spawn_rock(uint8_t index, uint8_t hard_speed, uint8_t difficulty) {
     signs = random_byte();
     // Use all five first-quadrant headings, then reflect it into any quadrant.
     heading = random_byte() % 5;
-    rock->vx = heading_velocity(headings[heading][0], hard_speed, difficulty);
-    rock->vy = heading_velocity(headings[heading][1], hard_speed, difficulty);
+    rock->vx = heading_velocity(headings[heading][0], speed_increase);
+    rock->vy = heading_velocity(headings[heading][1], speed_increase);
     if (signs & 1) rock->vx = -rock->vx;
     if (signs & 2) rock->vy = -rock->vy;
 }
 
 void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED {
     uint8_t i;
-    uint8_t hard_speed;
+    uint8_t speed_increase;
     if (level >= ORBIT_MAX_ROCKS) level = ORBIT_MAX_ROCKS - 1;
-    hard_speed = SECTOR_ONE_SPEED + (level * 3u) / 2u - 1u;
+    speed_increase = difficulty == ORBIT_MEDIUM ? level - 1u : 0;
     orbit_rock_count = level + 1;
     orbit_ship_x = (ORBIT_LEFT + ORBIT_RIGHT) * (ORBIT_FP / 2);
     orbit_ship_y = (ORBIT_TOP + ORBIT_BOTTOM) * (ORBIT_FP / 2);
     orbit_stun = 0;
     random_state = seed ? seed : 1;
-    for (i = 0; i < orbit_rock_count; ++i) spawn_rock(i, hard_speed, difficulty);
-    if (opening_ready && level == 1) {
+    for (i = 0; i < orbit_rock_count; ++i) spawn_rock(i, speed_increase);
+    if (opening_ready && level == 1 && difficulty == ORBIT_EASY) {
         /* The title also seeds the simulation. On the first live attempt, place
          * the two rocks diagonally apart so either button teaches a clean cut. */
         orbit_rocks[0].x = 48 * ORBIT_FP;
@@ -117,19 +114,16 @@ void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED {
     }
 }
 
-static int16_t bounce(int16_t position, int16_t *velocity, int16_t low, int16_t high) {
-    if (low == high) return low;
-    position += *velocity;
+static int16_t bounce(int16_t position, int16_t *velocity, int16_t low, uint16_t span) {
+    int16_t offset;
+    if (!span) return low;
+    offset = position - low + *velocity;
     // A narrow room can contain more than one reflection in a single frame.
-    while (position < low || position > high) {
-        if (position < low) {
-            position = low + (low - position);
-        } else {
-            position = high - (position - high);
-        }
+    while ((uint16_t)offset > span) {
+        offset = (offset < 0) ? -offset : (int16_t)(2u * span - offset);
         *velocity = -*velocity;
     }
-    return position;
+    return low + offset;
 }
 
 static int16_t cap_component(int16_t component) {
@@ -172,49 +166,69 @@ static void bounce_pair(OrbitRock *a, OrbitRock *b, int8_t dx, int8_t dy,
 }
 
 static void move_rocks(void) {
-    uint8_t i, j;
-    for (i = 0; i < orbit_rock_count; ++i) {
-        OrbitRock *rock = &orbit_rocks[i];
-        const OrbitRoom *room = &orbit_rooms[rock->room];
-        rock->x = bounce(rock->x, &rock->vx, (room->left + ORBIT_RADIUS) * ORBIT_FP,
-                         (room->right - ORBIT_RADIUS) * ORBIT_FP);
-        rock->y = bounce(rock->y, &rock->vy, (room->top + ORBIT_RADIUS) * ORBIT_FP,
-                         (room->bottom - ORBIT_RADIUS) * ORBIT_FP);
+    uint8_t i, j, room_index = 0xffu;
+    uint8_t count = orbit_rock_count;
+    int16_t left = 0, top = 0;
+    uint16_t width = 0, height = 0;
+    OrbitRock *rock = orbit_rocks;
+
+    for (i = 0; i < count; ++i, ++rock) {
+        if (rock->room != room_index) {
+            const OrbitRoom *room = &orbit_rooms[rock->room];
+            room_index = rock->room;
+            left = (room->left + ORBIT_RADIUS) * ORBIT_FP;
+            top = (room->top + ORBIT_RADIUS) * ORBIT_FP;
+            width = (room->right - room->left - CONTACT_DISTANCE) * ORBIT_FP;
+            height = (room->bottom - room->top - CONTACT_DISTANCE) * ORBIT_FP;
+        }
+        rock->x = bounce(rock->x, &rock->vx, left, width);
+        rock->y = bounce(rock->y, &rock->vy, top, height);
         rock_x[i] = rock->x >> ORBIT_FP_SHIFT;
         rock_y[i] = rock->y >> ORBIT_FP_SHIFT;
     }
-    for (i = 0; i + 1 < orbit_rock_count; ++i) {
-        OrbitRock *a = &orbit_rocks[i];
-        for (j = i + 1; j < orbit_rock_count; ++j) {
-            OrbitRock *b = &orbit_rocks[j];
-            int16_t dx;
-            int8_t dy;
+    rock = orbit_rocks;
+    for (i = 0; i + 1 < count; ++i, ++rock) {
+        uint8_t x = rock_x[i] - CONTACT_DISTANCE;
+        uint8_t y = rock_y[i] - CONTACT_DISTANCE;
+        const uint8_t *next_x = &rock_x[i + 1];
+        for (j = i + 1; j < count; ++j) {
+            uint8_t near_x = *next_x++ - x;
+            uint8_t near_y;
+            OrbitRock *other;
+            int8_t dx, dy;
             uint8_t abs_x, abs_y;
-            if (a->room != b->room) continue;
-            dx = (int16_t)rock_x[j] - rock_x[i];
-            if (dx < -CONTACT_DISTANCE || dx > CONTACT_DISTANCE) continue;
-            dy = (int8_t)(rock_y[j] - rock_y[i]);
-            if (dy < -CONTACT_DISTANCE || dy > CONTACT_DISTANCE) continue;
+            /* The arena spans fewer than 256 - CONTACT_DISTANCE pixels on
+             * either axis, so wraparound cannot produce a false contact. */
+            if (near_x > CONTACT_DISTANCE * 2) continue;
+            near_y = rock_y[j] - y;
+            if (near_y > CONTACT_DISTANCE * 2) continue;
+            other = &orbit_rocks[j];
+            if (rock->room != other->room) continue;
+            dx = near_x - CONTACT_DISTANCE;
+            dy = near_y - CONTACT_DISTANCE;
             abs_x = dx < 0 ? -dx : dx;
             abs_y = dy < 0 ? -dy : dy;
             if (squares[abs_x] + squares[abs_y] <= CONTACT_DISTANCE * CONTACT_DISTANCE) {
-                bounce_pair(a, b, dx, dy, abs_x, abs_y);
+                bounce_pair(rock, other, dx, dy, abs_x, abs_y);
             }
         }
     }
 }
 
 static uint8_t ship_contact(void) {
+    const uint8_t radius = SHIP_RADIUS + ORBIT_RADIUS;
+    const uint8_t x = (orbit_ship_x >> ORBIT_FP_SHIFT) - radius;
+    const uint8_t y = (orbit_ship_y >> ORBIT_FP_SHIFT) - radius;
     uint8_t i;
-    uint8_t x = orbit_ship_x >> ORBIT_FP_SHIFT;
-    uint8_t y = orbit_ship_y >> ORBIT_FP_SHIFT;
     for (i = 0; i < orbit_rock_count; ++i) {
-        uint8_t dx = distance(x, rock_x[i]);
-        uint8_t dy;
-        if (dx > SHIP_RADIUS + ORBIT_RADIUS) continue;
-        dy = distance(y, rock_y[i]);
-        if (dy <= SHIP_RADIUS + ORBIT_RADIUS &&
-            squares[dx] + squares[dy] <= (SHIP_RADIUS + ORBIT_RADIUS) * (SHIP_RADIUS + ORBIT_RADIUS)) {
+        uint8_t near_x = rock_x[i] - x;
+        uint8_t near_y, dx, dy;
+        if (near_x > 2u * radius) continue;
+        near_y = rock_y[i] - y;
+        if (near_y > 2u * radius) continue;
+        dx = near_x < radius ? radius - near_x : near_x - radius;
+        dy = near_y < radius ? radius - near_y : near_y - radius;
+        if (squares[dx] + squares[dy] <= radius * radius) {
             orbit_stun = ORBIT_STUN_FRAMES;
             return 1;
         }

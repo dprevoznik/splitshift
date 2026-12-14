@@ -76,11 +76,9 @@ void title_music_stop(void) BANKED;
 #define ORBIT_SOLAR 2
 #define ORBIT_POND 3
 #define ORBIT_FORTRESS 4
-#define ORBIT_CAMPAIGN 5
 #define ORBIT_PILOT_FIRST_TILE 184
 #define ORBIT_ROCK_TILE 41
 #define ORBIT_ROCK_ROTATION_TILE 54
 #define ORBIT_EASY 0
 #define ORBIT_MEDIUM 1
-#define ORBIT_HARD 2
 #endif

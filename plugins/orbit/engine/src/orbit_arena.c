@@ -1,4 +1,5 @@
 #pragma bank 255
+#include <string.h>
 #include "orbit.h"
 
 #define SHOT_GROWTH 2
@@ -54,23 +55,6 @@ void arena_fire(uint8_t vertical, uint8_t x, uint8_t y) BANKED {
     orbit_shot.target_hi = vertical ? room->bottom : room->right;
 }
 
-static uint8_t shot_hits_rock(const OrbitRock *rock, const OrbitWall *wall) {
-    const int16_t radius = ORBIT_RADIUS * ORBIT_FP;
-    int16_t along = wall->vertical ? rock->y : rock->x;
-    int16_t across = wall->vertical ? rock->x : rock->y;
-    int16_t distance = across - ((int16_t)wall->fixed * ORBIT_FP);
-    int16_t lo = (int16_t)wall->lo * ORBIT_FP;
-    int16_t hi = (int16_t)wall->hi * ORBIT_FP;
-    int16_t endpoint_distance;
-
-    if (distance < -radius || distance > radius) return 0;
-    if (along >= lo && along <= hi) return 1;
-
-    endpoint_distance = along < lo ? lo - along : along - hi;
-    if (endpoint_distance > radius) return 0;
-    return distance * distance + endpoint_distance * endpoint_distance <= radius * radius;
-}
-
 static uint8_t room_can_split(const OrbitRoom *room, uint8_t rock_count) {
     return rock_count < 2 ||
         room->right - room->left >= ROOM_SPLIT_SPAN ||
@@ -96,7 +80,7 @@ static uint8_t shot_commits(void) {
         high_room.top = wall->fixed;
     }
 
-    for (index = 0; index <= new_index; ++index) room_counts[index] = 0;
+    memset(room_counts, 0, new_index + 1u);
     for (index = 0; index < orbit_rock_count; ++index) {
         const OrbitRock *rock = &orbit_rocks[index];
         uint8_t room = rock->room;
@@ -124,7 +108,10 @@ static uint8_t shot_commits(void) {
 }
 
 uint8_t arena_tick(void) BANKED {
+    const int16_t radius = ORBIT_RADIUS * ORBIT_FP;
+    const OrbitRock *rock = orbit_rocks;
     uint8_t index;
+    int16_t fixed_min, lo, hi;
     OrbitWall *wall = &orbit_shot.wall;
 
     if (!orbit_shot.active) return 0;
@@ -140,17 +127,31 @@ uint8_t arena_tick(void) BANKED {
         wall->hi += SHOT_GROWTH;
     }
 
-    for (index = 0; index < orbit_rock_count; ++index) {
-        const OrbitRock *rock = &orbit_rocks[index];
-        if (rock->room == orbit_shot.room && shot_hits_rock(rock, wall)) {
-            uint8_t along = (uint8_t)((wall->vertical ? rock->y : rock->x) / ORBIT_FP);
-            if (along < wall->lo) along = wall->lo;
-            if (along > wall->hi) along = wall->hi;
-            fx_wall_break(wall->vertical ? wall->fixed : along,
-                wall->vertical ? along : wall->fixed, wall->vertical);
-            orbit_shot.active = 0;
-            return 0;
+    fixed_min = (int16_t)wall->fixed * ORBIT_FP - radius;
+    lo = (int16_t)wall->lo * ORBIT_FP;
+    hi = (int16_t)wall->hi * ORBIT_FP;
+    for (index = 0; index < orbit_rock_count; ++index, ++rock) {
+        int16_t across, along, endpoint_distance;
+        uint16_t offset;
+        uint8_t impact;
+        if (rock->room != orbit_shot.room) continue;
+        across = wall->vertical ? rock->x : rock->y;
+        offset = (uint16_t)(across - fixed_min);
+        if (offset > 2u * radius) continue;
+        along = wall->vertical ? rock->y : rock->x;
+        if (along < lo || along > hi) {
+            int16_t distance = (int16_t)offset - radius;
+            endpoint_distance = along < lo ? lo - along : along - hi;
+            if (endpoint_distance > radius ||
+                distance * distance + endpoint_distance * endpoint_distance > radius * radius) continue;
         }
+        if (along < lo) impact = wall->lo;
+        else if (along > hi) impact = wall->hi;
+        else impact = (uint8_t)(along >> ORBIT_FP_SHIFT);
+        fx_wall_break(wall->vertical ? wall->fixed : impact,
+                      wall->vertical ? impact : wall->fixed, wall->vertical);
+        orbit_shot.active = 0;
+        return 0;
     }
 
     if (wall->lo != orbit_shot.target_lo || wall->hi != orbit_shot.target_hi) return 0;
