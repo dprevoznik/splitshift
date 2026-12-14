@@ -2,6 +2,10 @@
 
 Fly between bouncing asteroids and cut the arena into smaller rooms. You've got 60 seconds to give every asteroid a room of its own. One well-timed cut can finish a sector. An asteroid clipping your line a moment too soon can undo the whole shot.
 
+## Where it came from
+
+In fourth grade, after I finished my work, I used to play a game online. Years later I could still picture the little cursor ship and remember watching a rock bounce, waiting for my chance to draw a line across the room. I could never find the game again. Splitshift is what I built for the Chromatic from that memory.
+
 ![The ship fires a horizontal divider, then a vertical one to isolate the last two asteroids.](docs/gameplay.gif)
 
 [Download Splitshift for ModRetro Chromatic or a Game Boy Color emulator](cartridge/splitshift.gbc)
@@ -30,7 +34,3 @@ Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot
 Open **Themes** from the Home Screen, use **Left** and **Right** to browse, and press **A** to equip an available theme. Your choice stays equipped for the whole run.
 
 **Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Finish **Easy** to unlock **Pond**, then finish **Medium** to unlock **Death Star Run**. Unlocks and your equipped theme are saved on your cartridge or emulator.
-
-## Where it came from
-
-In fourth grade, after I finished my work, I used to play a game online. Years later I could still picture the little cursor ship and remember watching a rock bounce, waiting for my chance to draw a line across the room. I could never find the game again. Splitshift is what I built for the Chromatic from that memory.
