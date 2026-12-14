@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "orbit.h"
-#include "orbit_title.h"
+#include "orbit_marquee.h"
 #include "orbit_pilot.h"
 
 #define FONT_A 1
@@ -24,8 +24,9 @@
 #define PAUSE_CURSOR_TILE 47
 #define EMITTER_TILE 53
 #define ROCK_ROTATION_TILE 54
-#define TITLE_FIRST_TILE 80
-#define TITLE_COLUMNS 16
+#define MARQUEE_COLUMNS 20
+#define MARQUEE_MENU_ROW 11
+#define MARQUEE_MENU_ROWS 6
 #define ARENA_FIRST_TILE 64
 #define ARENA_ROWS 17
 #define ARENA_TILE_BANK_ROW 9
@@ -380,17 +381,16 @@ static void draw_title(void) {
     uint8_t row;
     DISPLAY_OFF;
     SCY_REG = 0;
+    set_bkg_palette(BACKDROP_PALETTE, 1, marquee_palette);
     VBK_REG = 1;
-    set_bkg_data(TITLE_FIRST_TILE, TITLE_TILE_COUNT, title_tiles);
+    set_bkg_data(MARQUEE_FIRST_TILE, MARQUEE_TILE_COUNT, marquee_tiles);
     VBK_REG = 0;
-    clear_screen_map(ORBIT_SCREEN_ROWS);
-    memset(map_palette, 8 | 4, TITLE_COLUMNS);
-    for (row = 0; row < 11; ++row) {
-        set_bkg_tiles(2, row + 1, TITLE_COLUMNS, 1, &title_map[row << 4]);
-        set_bkg_attributes(2, row + 1, TITLE_COLUMNS, 1, map_palette);
+    set_bkg_tiles(0, 0, MARQUEE_COLUMNS, ORBIT_SCREEN_ROWS, marquee_maps[orbit_home_choice]);
+    memset(map_palette, S_BANK | BACKDROP_PALETTE, MARQUEE_COLUMNS);
+    for (row = 0; row < ORBIT_SCREEN_ROWS; ++row) {
+        set_bkg_attributes(0, row, MARQUEE_COLUMNS, 1, map_palette);
     }
-    const char *selection = theme_names[orbit_theme_choice];
-    write_text((20 - strlen(selection)) >> 1, 16, selection, 1);
+    previous_home_choice = orbit_home_choice;
     DISPLAY_ON;
 }
 
@@ -425,17 +425,10 @@ static void center_text(uint8_t y, const char *message, uint8_t palette) {
 }
 
 static void draw_home_selection(void) {
-    static const char labels[][13] = {" PLAY       ", " THEMES     ", " HOW TO PLAY"};
-    char label[13];
-    uint8_t row;
     if (previous_home_choice == orbit_home_choice) return;
+    set_bkg_tiles(0, MARQUEE_MENU_ROW, MARQUEE_COLUMNS, MARQUEE_MENU_ROWS,
+                  &marquee_maps[orbit_home_choice][MARQUEE_MENU_ROW * MARQUEE_COLUMNS]);
     previous_home_choice = orbit_home_choice;
-    for (row = ORBIT_HOME_PLAY; row <= ORBIT_HOME_GUIDE; ++row) {
-        uint8_t selected = row == orbit_home_choice;
-        memcpy(label, labels[row], sizeof(label));
-        if (selected) label[0] = '>';
-        write_text(4, 12 + row, label, selected ? 3 : 1);
-    }
 }
 
 static void draw_guide(void) {
@@ -570,7 +563,6 @@ static void draw_overlay(uint8_t state) {
         case ORBIT_READY:
             set_theme_palette(orbit_theme);
             draw_title();
-            previous_home_choice = 255;
             break;
         case ORBIT_GUIDE:
             draw_guide();
