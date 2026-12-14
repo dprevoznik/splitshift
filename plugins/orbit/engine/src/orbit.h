@@ -1,0 +1,57 @@
+#ifndef ORBIT_H
+#define ORBIT_H
+#include <stdint.h>
+#include <gb/gb.h>
+#define ORBIT_MAX_ROCKS 12
+#define ORBIT_MAX_WALLS 48
+#define ORBIT_LEFT 16
+#define ORBIT_TOP 14
+#define ORBIT_RIGHT 143
+#define ORBIT_BOTTOM 141
+#define ORBIT_FP_SHIFT 5
+#define ORBIT_FP (1 << ORBIT_FP_SHIFT)
+#define ORBIT_RADIUS 3
+#define ORBIT_STUN_FRAMES 179
+typedef struct { uint8_t left, top, right, bottom; } OrbitRoom;
+typedef struct { uint8_t vertical, fixed, lo, hi; } OrbitWall;
+typedef struct { int16_t x, y, vx, vy; uint8_t room; } OrbitRock;
+typedef struct {
+    OrbitWall wall;
+    uint8_t active, room, target_lo, target_hi;
+} OrbitShot;
+extern OrbitRoom orbit_rooms[ORBIT_MAX_WALLS + 1];
+extern OrbitWall orbit_walls[ORBIT_MAX_WALLS];
+extern uint8_t orbit_wall_count;
+extern OrbitShot orbit_shot;
+extern OrbitRock orbit_rocks[ORBIT_MAX_ROCKS];
+extern uint8_t orbit_rock_count;
+extern int16_t orbit_ship_x, orbit_ship_y;
+extern uint8_t orbit_stun;
+extern uint8_t orbit_pause_choice;
+extern uint8_t orbit_difficulty;
+void arena_reset(void) BANKED;
+void arena_fire(uint8_t vertical, uint8_t x, uint8_t y) BANKED;
+uint8_t arena_tick(void) BANKED; /* Returns 1 when a committed cut clears the level. */
+void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED;
+uint8_t motion_tick(uint8_t held) BANKED; /* Updates all actors and returns whether ship input was enabled. */
+void render_init(void) BANKED;
+void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED;
+void fx_init(void) BANKED;
+void fx_clear(void) BANKED;
+void fx_wall_break(uint8_t x, uint8_t y, uint8_t vertical) BANKED;
+void fx_ship_stun(uint8_t x, uint8_t y) BANKED;
+void fx_frame(void) BANKED;
+void title_music_start(void) BANKED;
+void title_music_tick(void) BANKED;
+void title_music_stop(void) BANKED;
+#define ORBIT_READY 0
+#define ORBIT_PLAY 1
+#define ORBIT_CLEAR 2
+#define ORBIT_RETRY 3
+#define ORBIT_WIN 4
+#define ORBIT_PAUSED 5
+#define ORBIT_DIFFICULTY 6
+#define ORBIT_EASY 0
+#define ORBIT_MEDIUM 1
+#define ORBIT_HARD 2
+#endif
