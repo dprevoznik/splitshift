@@ -6,7 +6,7 @@ Fly between bouncing asteroids and cut the arena into smaller rooms. You've got 
 
 In fourth grade, after I finished my work, I used to play a game online. Years later I could still picture the little cursor ship and remember watching a rock bounce, waiting for my chance to draw a line across the room. I could never find the game again. Splitshift is what I built for the Chromatic from that memory.
 
-![Ion Veil gameplay shows growing dividers, a sector clear, and the next sector in the full-width arena.](docs/gameplay.gif)
+![Ion Veil gameplay shows growing and completed dividers in Sectors 1 and 2, with three hazards in Sector 2.](docs/gameplay.gif)
 
 [Download Splitshift for ModRetro Chromatic or a Game Boy Color emulator](cartridge/splitshift.gbc)
 
