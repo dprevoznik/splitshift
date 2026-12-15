@@ -2,6 +2,7 @@
 #define ORBIT_H
 #include <stdint.h>
 #include <gb/gb.h>
+#define ORBIT_LAST_SECTOR 8
 #define ORBIT_MAX_ROCKS 12
 #define ORBIT_MAX_WALLS 48
 #define ORBIT_LEFT 2
@@ -32,6 +33,10 @@ extern uint8_t orbit_pause_choice;
 extern uint8_t orbit_home_choice;
 extern uint8_t orbit_guide_scroll;
 extern uint8_t orbit_difficulty;
+extern uint8_t orbit_run_choice;
+extern uint8_t orbit_quick_play;
+extern uint8_t orbit_sector_choice;
+extern uint8_t orbit_restart;
 extern uint8_t orbit_theme;
 extern uint8_t orbit_theme_choice;
 extern uint8_t orbit_theme_unlocked;
@@ -45,6 +50,8 @@ void arena_fire(uint8_t vertical, uint8_t x, uint8_t y) BANKED;
 uint8_t arena_tick(void) BANKED; /* Returns 1 when a committed cut clears the level. */
 void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED;
 uint8_t motion_tick(uint8_t held) BANKED; /* Updates all actors and returns whether ship input was enabled. */
+void home_art_load(void) BANKED;
+void home_art_rows(uint8_t choice, uint8_t row, uint8_t count) BANKED;
 void render_init(void) BANKED;
 void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED;
 void fx_init(void) BANKED;
@@ -65,6 +72,11 @@ void title_music_stop(void) BANKED;
 #define ORBIT_DIFFICULTY 6
 #define ORBIT_THEMES 7
 #define ORBIT_GUIDE 8
+#define ORBIT_LEVEL_SELECT 9
+#define ORBIT_RUN_QUICK_PLAY 2
+#define ORBIT_PAUSE_CONTINUE 0
+#define ORBIT_PAUSE_RESTART 1
+#define ORBIT_PAUSE_HOME 2
 #define ORBIT_SCREEN_ROWS 18
 #define ORBIT_GUIDE_ROWS 32
 #define ORBIT_GUIDE_MAX_SCROLL ((ORBIT_GUIDE_ROWS - ORBIT_SCREEN_ROWS) * 8)
@@ -80,5 +92,5 @@ void title_music_stop(void) BANKED;
 #define ORBIT_ROCK_TILE 41
 #define ORBIT_ROCK_ROTATION_TILE 54
 #define ORBIT_EASY 0
-#define ORBIT_MEDIUM 1
+#define ORBIT_HARD 1
 #endif

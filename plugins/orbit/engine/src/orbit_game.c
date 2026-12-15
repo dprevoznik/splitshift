@@ -12,6 +12,10 @@ uint8_t orbit_pause_choice;
 uint8_t orbit_home_choice;
 uint8_t orbit_guide_scroll;
 uint8_t orbit_difficulty = ORBIT_EASY;
+uint8_t orbit_run_choice;
+uint8_t orbit_quick_play;
+uint8_t orbit_sector_choice = 1;
+uint8_t orbit_restart;
 uint8_t orbit_theme;
 uint8_t orbit_theme_choice = ORBIT_CLASSIC;
 uint8_t orbit_theme_unlocked = ORBIT_SOLAR;
@@ -81,7 +85,6 @@ static uint8_t level = 1;
 static uint8_t state = ORBIT_READY;
 static uint8_t result_frames;
 static uint8_t paused_from;
-static uint8_t difficulty_before_select;
 static volatile uint8_t vblank_count;
 
 static void count_vblank(void) NONBANKED {
@@ -117,6 +120,7 @@ static void show_title(void) {
     arena_reset();
     fx_clear();
     level = 1;
+    orbit_quick_play = 0;
     orbit_home_choice = ORBIT_HOME_PLAY;
     orbit_theme = orbit_theme_choice;
     state = ORBIT_READY;
@@ -125,7 +129,7 @@ static void show_title(void) {
 
 static void pause_game(void) {
     paused_from = state;
-    orbit_pause_choice = 0;
+    orbit_pause_choice = ORBIT_PAUSE_CONTINUE;
     state = ORBIT_PAUSED;
     NR51_REG = 0;
 }
@@ -135,21 +139,26 @@ static void pause_input(uint8_t pressed) {
         state = paused_from;
         NR51_REG = GAME_AUDIO_OUTPUTS;
     } else if (pressed & J_A) {
-        if (orbit_pause_choice) {
+        if (orbit_pause_choice == ORBIT_PAUSE_HOME) {
             show_title();
         } else {
-            state = paused_from;
             NR51_REG = GAME_AUDIO_OUTPUTS;
+            if (orbit_pause_choice == ORBIT_PAUSE_RESTART) {
+                orbit_restart = 1;
+                start_level();
+            } else {
+                state = paused_from;
+            }
         }
-    } else if (pressed & J_UP) {
-        orbit_pause_choice = 0;
-    } else if (pressed & J_DOWN) {
-        orbit_pause_choice = 1;
+    } else if ((pressed & J_UP) && orbit_pause_choice > ORBIT_PAUSE_CONTINUE) {
+        --orbit_pause_choice;
+    } else if ((pressed & J_DOWN) && orbit_pause_choice < ORBIT_PAUSE_HOME) {
+        ++orbit_pause_choice;
     }
 }
 
 static void open_difficulty(void) {
-    difficulty_before_select = orbit_difficulty;
+    orbit_run_choice = orbit_difficulty;
     state = ORBIT_DIFFICULTY;
 }
 
@@ -176,18 +185,44 @@ static void home_input(uint8_t pressed) {
 }
 
 static void difficulty_input(uint8_t pressed) {
+    uint8_t campaign_cleared = orbit_theme_unlocked >= ORBIT_POND;
+    uint8_t last_choice = campaign_cleared ? ORBIT_RUN_QUICK_PLAY : ORBIT_HARD;
     if (pressed & J_B) {
-        orbit_difficulty = difficulty_before_select;
         state = ORBIT_READY;
     } else if (pressed & (J_A | J_START)) {
-        if (orbit_difficulty == ORBIT_EASY || orbit_theme_unlocked >= ORBIT_POND) {
+        if (orbit_run_choice == ORBIT_RUN_QUICK_PLAY) {
+            state = ORBIT_LEVEL_SELECT;
+        } else if (orbit_run_choice == ORBIT_EASY || campaign_cleared) {
+            orbit_difficulty = orbit_run_choice;
+            orbit_quick_play = 0;
+            level = 1;
             title_music_stop();
             start_level();
         }
-    } else if ((pressed & J_UP) && orbit_difficulty > ORBIT_EASY) {
-        --orbit_difficulty;
-    } else if ((pressed & J_DOWN) && orbit_difficulty < ORBIT_MEDIUM) {
-        ++orbit_difficulty;
+    } else if ((pressed & J_UP) && orbit_run_choice > ORBIT_EASY) {
+        --orbit_run_choice;
+    } else if ((pressed & J_DOWN) && orbit_run_choice < last_choice) {
+        ++orbit_run_choice;
+    }
+}
+
+static void level_select_input(uint8_t pressed) {
+    if (pressed & J_B) {
+        state = ORBIT_DIFFICULTY;
+    } else if (pressed & (J_A | J_START)) {
+        orbit_quick_play = 1;
+        orbit_difficulty = ORBIT_EASY;
+        level = orbit_sector_choice;
+        title_music_stop();
+        start_level();
+    } else if ((pressed & J_LEFT) && orbit_sector_choice > 1) {
+        --orbit_sector_choice;
+    } else if ((pressed & J_RIGHT) && orbit_sector_choice < ORBIT_LAST_SECTOR) {
+        ++orbit_sector_choice;
+    } else if ((pressed & J_UP) && orbit_sector_choice > 4) {
+        orbit_sector_choice -= 4;
+    } else if ((pressed & J_DOWN) && orbit_sector_choice <= ORBIT_LAST_SECTOR - 4) {
+        orbit_sector_choice += 4;
     }
 }
 
@@ -237,10 +272,16 @@ void splitshift_run(void) BANKED {
         } else if (state == ORBIT_READY) {
             home_input(pressed);
         } else if (state == ORBIT_WIN) {
-            if (pressed & J_START) {
+            if (orbit_quick_play) {
+                if (pressed & J_B) show_title();
+                else if (pressed & (J_A | J_START)) {
+                    state = ORBIT_LEVEL_SELECT;
+                    title_music_start();
+                }
+            } else if (pressed & J_START) {
                 show_title();
                 open_difficulty();
-                if (orbit_new_theme == ORBIT_POND) orbit_difficulty = ORBIT_MEDIUM;
+                if (orbit_new_theme == ORBIT_POND) orbit_run_choice = ORBIT_HARD;
             }
         } else if (state == ORBIT_GUIDE) {
             uint8_t direction = held & (J_UP | J_DOWN);
@@ -263,6 +304,8 @@ void splitshift_run(void) BANKED {
             }
         } else if (state == ORBIT_DIFFICULTY) {
             difficulty_input(pressed);
+        } else if (state == ORBIT_LEVEL_SELECT) {
+            level_select_input(pressed);
         } else if (state == ORBIT_PLAY) {
             was_stunned = orbit_stun;
             can_fire = motion_tick(held);
@@ -292,8 +335,13 @@ void splitshift_run(void) BANKED {
                 play_tone(0x2bu, 0x62u, 1680u);
             }
             if (cleared) {
-                if (level + 1u == ORBIT_MAX_ROCKS) {
-                    uint8_t reward = orbit_difficulty == ORBIT_MEDIUM ? ORBIT_FORTRESS : ORBIT_POND;
+                if (orbit_quick_play) {
+                    show_result(ORBIT_WIN);
+                } else if (level == ORBIT_LAST_SECTOR) {
+                    uint8_t reward = ORBIT_POND;
+                    if (orbit_difficulty == ORBIT_HARD && orbit_theme == ORBIT_POND) {
+                        reward = ORBIT_FORTRESS;
+                    }
                     if (reward > orbit_theme_unlocked) {
                         orbit_new_theme = orbit_theme_unlocked = reward;
                         save_theme_progress();
@@ -310,7 +358,7 @@ void splitshift_run(void) BANKED {
             start_level();
         }
         if (state == ORBIT_READY || state == ORBIT_DIFFICULTY ||
-            state == ORBIT_THEMES || state == ORBIT_GUIDE) title_music_tick();
+            state == ORBIT_THEMES || state == ORBIT_GUIDE || state == ORBIT_LEVEL_SELECT) title_music_tick();
         render_frame(level, seconds, state);
         if (state != ORBIT_PAUSED) fx_frame();
         if (state != ORBIT_PLAY || prior_state != ORBIT_PLAY) processed_frame = vblank_count;

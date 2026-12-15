@@ -48,7 +48,7 @@ static uint8_t spawn_clear(uint8_t x, uint8_t y, uint8_t count) {
 
 static int16_t heading_velocity(uint8_t heading, uint8_t speed_increase) {
     uint8_t easy = (SECTOR_ONE_SPEED * heading + 8) >> 4;
-    /* Keep the original Easy components. Apply Medium's ramp separately at
+    /* Keep the original Easy components. Apply Hard's ramp separately at
      * the simulation's 1/32-pixel precision. */
     return easy * 2 + ((speed_increase * heading + 8) >> 4);
 }
@@ -93,7 +93,7 @@ void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED {
     uint8_t i;
     uint8_t speed_increase;
     if (level >= ORBIT_MAX_ROCKS) level = ORBIT_MAX_ROCKS - 1;
-    speed_increase = difficulty == ORBIT_MEDIUM ? level - 1u : 0;
+    speed_increase = difficulty == ORBIT_HARD ? level - 1u : 0;
     orbit_rock_count = level + 1;
     orbit_ship_x = (ORBIT_LEFT + ORBIT_RIGHT) * (ORBIT_FP / 2);
     orbit_ship_y = (ORBIT_TOP + ORBIT_BOTTOM) * (ORBIT_FP / 2);

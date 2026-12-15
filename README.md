@@ -22,17 +22,17 @@ Hit an asteroid with your ship and you're stunned for three seconds. The clock k
 
 ## Pick your difficulty
 
-Each run has 11 sectors. You begin with two asteroids and face one more in each new sector.
+Each campaign has eight sectors. You begin with two asteroids and face one more in each new sector.
 
 - **Easy** is available from the start. Asteroids keep their opening speed as their numbers increase.
-- **Medium (New Game+)** unlocks after you finish Easy. It starts at the same speed and ramps up gradually between sectors.
+- **Hard (New Game+)** unlocks after you finish Easy. It starts at the same speed and ramps up gradually between sectors.
 
-Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot, or **Home Screen** to end the run.
+Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot, **Restart** to reset the current sector with a fresh layout and timer, or **Home Screen** to end the run. After clearing the Easy campaign, choose **Play → Quick Play** to jump to any single sector on Easy.
 
 ## Themes and unlocks
 
 Open **Themes** from the Home Screen, use **Left** and **Right** to browse, and press **A** to equip an available theme. Your choice stays equipped for the whole run.
 
-**Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Clear all 11 sectors on **Easy** to unlock a bonus theme and **Medium (New Game+)**. Clear all 11 sectors on Medium to unlock one more bonus theme. Unlocks and your equipped theme are saved on your cartridge or emulator.
+**Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Clear the full **Easy** campaign to unlock a bonus theme and **Hard (New Game+)**. Equip that bonus theme and clear the full Hard campaign to unlock the final theme. Theme rewards are earned in Campaign play. Unlocks and your equipped theme are saved on your cartridge or emulator.
 
 [Release instructions for maintainers](docs/releasing.md)

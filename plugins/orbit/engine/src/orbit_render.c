@@ -4,7 +4,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "orbit.h"
-#include "orbit_marquee.h"
 #include "orbit_pilot.h"
 
 #define FONT_A 1
@@ -180,7 +179,8 @@ static uint8_t previous_theme_cursor;
 static uint8_t previous_home_choice;
 static uint8_t previous_stunned;
 static uint8_t previous_pause_choice;
-static uint8_t previous_difficulty;
+static uint8_t previous_run_choice;
+static uint8_t previous_sector_choice;
 static uint8_t animation_clock;
 static uint8_t previous_actor_phase;
 static uint8_t previous_actor_count;
@@ -446,7 +446,8 @@ static void update_lines(void) {
     uint8_t drawn = 0;
     uint8_t budget = orbit_rock_count >= 8 && orbit_theme != ORBIT_CLASSIC
                      ? 2u : LINE_TILES_PER_FRAME;
-    if (orbit_wall_count < previous_walls) {
+    if (orbit_restart || orbit_wall_count < previous_walls) {
+        orbit_restart = 0;
         DISPLAY_OFF;
         redraw_arena();
         DISPLAY_ON;
@@ -490,11 +491,8 @@ static void draw_title(void) {
     uint8_t row;
     DISPLAY_OFF;
     SCY_REG = 0;
-    set_bkg_palette(BACKDROP_PALETTE, 1, marquee_palette);
-    VBK_REG = 1;
-    set_bkg_data(MARQUEE_FIRST_TILE, MARQUEE_TILE_COUNT, marquee_tiles);
-    VBK_REG = 0;
-    set_bkg_tiles(0, 0, MARQUEE_COLUMNS, ORBIT_SCREEN_ROWS, marquee_maps[orbit_home_choice]);
+    home_art_load();
+    home_art_rows(orbit_home_choice, 0, ORBIT_SCREEN_ROWS);
     memset(map_palette, S_BANK | BACKDROP_PALETTE, MARQUEE_COLUMNS);
     for (row = 0; row < ORBIT_SCREEN_ROWS; ++row) {
         set_bkg_attributes(0, row, MARQUEE_COLUMNS, 1, map_palette);
@@ -535,8 +533,7 @@ static void center_text(uint8_t y, const char *message, uint8_t palette) {
 
 static void draw_home_selection(void) {
     if (previous_home_choice == orbit_home_choice) return;
-    set_bkg_tiles(0, MARQUEE_MENU_ROW, MARQUEE_COLUMNS, MARQUEE_MENU_ROWS,
-                  &marquee_maps[orbit_home_choice][MARQUEE_MENU_ROW * MARQUEE_COLUMNS]);
+    home_art_rows(orbit_home_choice, MARQUEE_MENU_ROW, MARQUEE_MENU_ROWS);
     previous_home_choice = orbit_home_choice;
 }
 
@@ -605,7 +602,7 @@ static void draw_theme_selection(void) {
         set_bkg_attributes(7 + x, 12, 1, 1, &color);
     }
     if (!available) {
-        center_text(14, cursor == ORBIT_POND ? "BEAT EASY MODE" : "BEAT NEW GAME PLUS", 2);
+        center_text(14, cursor == ORBIT_POND ? "BEAT EASY MODE" : "BEAT HARD IN POND", 2);
     } else if (cursor == orbit_theme_choice) {
         center_text(14, "ACTIVE", 1);
     }
@@ -630,33 +627,55 @@ static void draw_menu_frame(void) {
 }
 
 static void draw_pause_selection(void) {
+    static const char labels[][13] = {" CONTINUE   ", " RESTART    ", " HOME SCREEN"};
+    char text[13];
+    uint8_t row;
     if (orbit_pause_choice == previous_pause_choice) return;
     previous_pause_choice = orbit_pause_choice;
-    if (orbit_pause_choice == 0) {
-        write_text(4, 8, ">CONTINUE   ", 3);
-        write_text(4, 10, " HOME SCREEN", PAUSE_PALETTE);
-    } else {
-        write_text(4, 8, " CONTINUE   ", PAUSE_PALETTE);
-        write_text(4, 10, ">HOME SCREEN", 3);
+    for (row = ORBIT_PAUSE_CONTINUE; row <= ORBIT_PAUSE_HOME; ++row) {
+        uint8_t selected = row == orbit_pause_choice;
+        memcpy(text, labels[row], sizeof(text));
+        if (selected) text[0] = '>';
+        write_text(4, 7 + 2 * row, text, selected ? 3 : PAUSE_PALETTE);
     }
 }
 
 static void draw_difficulty_selection(void) {
-    uint8_t easy = orbit_difficulty == ORBIT_EASY;
-    uint8_t medium_open = orbit_theme_unlocked >= ORBIT_POND;
-    if (orbit_difficulty == previous_difficulty) return;
-    previous_difficulty = orbit_difficulty;
+    uint8_t easy = orbit_run_choice == ORBIT_EASY;
+    uint8_t hard = orbit_run_choice == ORBIT_HARD;
+    uint8_t open = orbit_theme_unlocked >= ORBIT_POND;
+    if (orbit_run_choice == previous_run_choice) return;
+    previous_run_choice = orbit_run_choice;
 
     write_text(4, 7, easy ? ">EASY       " : " EASY       ", easy ? 3 : PAUSE_PALETTE);
-    if (medium_open) {
-        write_text(4, 8, easy ? " MEDIUM     " : ">MEDIUM     ", easy ? PAUSE_PALETTE : 3);
+    if (open) {
+        write_text(4, 8, hard ? ">HARD       " : " HARD       ", hard ? 3 : PAUSE_PALETTE);
+        write_text(4, 9, easy || hard ? " QUICK PLAY " : ">QUICK PLAY ",
+                   easy || hard ? PAUSE_PALETTE : 3);
     } else {
-        write_text(4, 8, easy ? " MEDIUM LOCK" : ">MEDIUM LOCK", easy ? PAUSE_PALETTE : 2);
+        write_text(4, 8, hard ? ">HARD LOCK  " : " HARD LOCK  ", hard ? 2 : PAUSE_PALETTE);
     }
-    center_text(2, easy ? "             " : "NEW GAME PLUS", 1);
-    write_text(4, 11, easy ? " MORE ROCKS " : medium_open ? " SLOW RAMP  " : " CLEAR EASY ",
+    center_text(2, hard ? "NEW GAME PLUS" : "             ", 1);
+    write_text(4, 11, easy ? " MORE ROCKS " : hard ? (open ? " SLOW RAMP  " : " CLEAR EASY ") : " PICK SECTOR",
                PAUSE_PALETTE);
-    write_text(4, 13, easy || medium_open ? "A OK  B BACK" : "      B BACK", PAUSE_PALETTE);
+    write_text(4, 13, hard && !open ? "      B BACK" : "A OK  B BACK", PAUSE_PALETTE);
+    center_text(16, hard && open && orbit_theme_unlocked < ORBIT_FORTRESS && orbit_theme_choice != ORBIT_POND
+                    ? "POND FOR REWARD" : "               ", 1);
+}
+
+static void draw_level_selection(void) {
+    uint8_t sector;
+    char label[] = " 01";
+    if (previous_sector_choice == orbit_sector_choice) return;
+    previous_sector_choice = orbit_sector_choice;
+    for (sector = 1; sector <= ORBIT_LAST_SECTOR; ++sector) {
+        uint8_t selected = sector == orbit_sector_choice;
+        uint8_t index = sector - 1u;
+        label[0] = selected ? '>' : ' ';
+        label[2] = '0' + sector;
+        write_text(4 + (index & 3) * 3, 8 + (index >> 2) * 2, label,
+                   selected ? 3 : PAUSE_PALETTE);
+    }
 }
 
 static void draw_overlay(uint8_t state) {
@@ -670,26 +689,43 @@ static void draw_overlay(uint8_t state) {
             break;
         case ORBIT_PAUSED:
             draw_menu_frame();
-            write_text(7, 6, "PAUSED", PAUSE_PALETTE);
-            write_text(4, 12, "A OK  B BACK", PAUSE_PALETTE);
+            write_text(7, 5, "PAUSED", PAUSE_PALETTE);
+            write_text(4, 13, "A OK  B BACK", PAUSE_PALETTE);
             break;
         case ORBIT_DIFFICULTY:
             clear_screen_map(ORBIT_SCREEN_ROWS);
             draw_menu_frame();
             write_text(5, 5, "DIFFICULTY", 3);
             break;
+        case ORBIT_LEVEL_SELECT:
+            clear_screen_map(ORBIT_SCREEN_ROWS);
+            draw_menu_frame();
+            center_text(5, "LEVEL SELECT", 3);
+            center_text(6, "QUICK PLAY", PAUSE_PALETTE);
+            center_text(12, "EASY", PAUSE_PALETTE);
+            center_text(13, "A GO  B BACK", PAUSE_PALETTE);
+            break;
         case ORBIT_CLEAR: write_text(4, 9, "SECTOR CLEAR", 3); break;
         case ORBIT_RETRY: write_text(6, 9, "TIME UP", 2); break;
         case ORBIT_WIN:
             HIDE_SPRITES;
             draw_menu_frame();
-            center_text(6, orbit_difficulty == ORBIT_EASY ? "EASY CLEAR" : "MEDIUM CLEAR", 3);
+            if (orbit_quick_play) {
+                center_text(6, "SECTOR CLEAR", 3);
+                center_text(9, "A PICK LEVEL", PAUSE_PALETTE);
+                center_text(12, "B HOME", PAUSE_PALETTE);
+                break;
+            }
+            center_text(6, orbit_difficulty == ORBIT_EASY ? "EASY CLEAR" : "HARD CLEAR", 3);
             if (orbit_new_theme == ORBIT_POND) {
                 center_text(8, "POND OPEN", PAUSE_PALETTE);
-                center_text(10, "MEDIUM OPEN", PAUSE_PALETTE);
+                center_text(10, "HARD OPEN", PAUSE_PALETTE);
             } else if (orbit_new_theme == ORBIT_FORTRESS) {
                 center_text(8, "DEATH STAR", PAUSE_PALETTE);
                 center_text(10, "THEME OPEN", PAUSE_PALETTE);
+            } else if (orbit_difficulty == ORBIT_HARD && orbit_theme_unlocked < ORBIT_FORTRESS) {
+                center_text(8, "USE POND", PAUSE_PALETTE);
+                center_text(10, "FOR REWARD", PAUSE_PALETTE);
             }
             center_text(12, "PRESS START", PAUSE_PALETTE);
             break;
@@ -1030,7 +1066,8 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
     if (previous_state != state) {
         /* The title and theme previews share VRAM with parts of the arena. */
         if (state == ORBIT_PLAY &&
-            (previous_state == ORBIT_DIFFICULTY || previous_theme != orbit_theme)) {
+            (previous_state == ORBIT_DIFFICULTY || previous_state == ORBIT_LEVEL_SELECT ||
+             previous_theme != orbit_theme)) {
             DISPLAY_OFF;
             clear_screen_map(ORBIT_SCREEN_ROWS);
             set_theme_palette(orbit_theme);
@@ -1066,7 +1103,10 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
             HIDE_SPRITES;
         } else if (state == ORBIT_DIFFICULTY) {
             HIDE_SPRITES;
-            previous_difficulty = 255;
+            previous_run_choice = 255;
+        } else if (state == ORBIT_LEVEL_SELECT) {
+            HIDE_SPRITES;
+            previous_sector_choice = 255;
         } else if (state != ORBIT_READY) {
             SHOW_SPRITES;
             if (previous_state != ORBIT_PLAY && previous_state != 255) draw_arena_map();
@@ -1085,6 +1125,10 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
     }
     if (state == ORBIT_DIFFICULTY) {
         draw_difficulty_selection();
+        return;
+    }
+    if (state == ORBIT_LEVEL_SELECT) {
+        draw_level_selection();
         return;
     }
     if (state == ORBIT_READY) {
