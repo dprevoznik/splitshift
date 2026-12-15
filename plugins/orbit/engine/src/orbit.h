@@ -13,7 +13,8 @@
 #define ORBIT_FP_SHIFT 5
 #define ORBIT_FP (1 << ORBIT_FP_SHIFT)
 #define ORBIT_RADIUS 3
-#define ORBIT_STUN_FRAMES 179
+#define ORBIT_EASY_STUN_FRAMES 179
+#define ORBIT_HARD_STUN_FRAMES 239
 typedef struct { uint8_t left, top, right, bottom; } OrbitRoom;
 typedef struct { uint8_t vertical, fixed, lo, hi; } OrbitWall;
 typedef struct { int16_t x, y, vx, vy; uint8_t room; } OrbitRock;
@@ -35,6 +36,7 @@ extern uint8_t orbit_guide_scroll;
 extern uint8_t orbit_difficulty;
 extern uint8_t orbit_run_choice;
 extern uint8_t orbit_quick_play;
+extern uint8_t orbit_quick_difficulty;
 extern uint8_t orbit_sector_choice;
 extern uint8_t orbit_restart;
 extern uint8_t orbit_theme;

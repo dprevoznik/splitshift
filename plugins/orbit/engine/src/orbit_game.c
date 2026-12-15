@@ -14,6 +14,7 @@ uint8_t orbit_guide_scroll;
 uint8_t orbit_difficulty = ORBIT_EASY;
 uint8_t orbit_run_choice;
 uint8_t orbit_quick_play;
+uint8_t orbit_quick_difficulty = ORBIT_EASY;
 uint8_t orbit_sector_choice = 1;
 uint8_t orbit_restart;
 uint8_t orbit_theme;
@@ -211,10 +212,12 @@ static void level_select_input(uint8_t pressed) {
         state = ORBIT_DIFFICULTY;
     } else if (pressed & (J_A | J_START)) {
         orbit_quick_play = 1;
-        orbit_difficulty = ORBIT_EASY;
+        orbit_difficulty = orbit_quick_difficulty;
         level = orbit_sector_choice;
         title_music_stop();
         start_level();
+    } else if (pressed & J_SELECT) {
+        orbit_quick_difficulty = orbit_quick_difficulty == ORBIT_EASY ? ORBIT_HARD : ORBIT_EASY;
     } else if ((pressed & J_LEFT) && orbit_sector_choice > 1) {
         --orbit_sector_choice;
     } else if ((pressed & J_RIGHT) && orbit_sector_choice < ORBIT_LAST_SECTOR) {
@@ -309,7 +312,7 @@ void splitshift_run(void) BANKED {
         } else if (state == ORBIT_PLAY) {
             was_stunned = orbit_stun;
             can_fire = motion_tick(held);
-            if (orbit_stun == ORBIT_STUN_FRAMES && orbit_stun != was_stunned) {
+            if (orbit_stun > was_stunned) {
                 play_tone(0x2bu, 0x82u, 1570u);
                 fx_ship_stun((uint8_t)(orbit_ship_x / ORBIT_FP), (uint8_t)(orbit_ship_y / ORBIT_FP));
             }

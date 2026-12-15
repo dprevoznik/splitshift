@@ -181,6 +181,7 @@ static uint8_t previous_stunned;
 static uint8_t previous_pause_choice;
 static uint8_t previous_run_choice;
 static uint8_t previous_sector_choice;
+static uint8_t previous_quick_difficulty;
 static uint8_t animation_clock;
 static uint8_t previous_actor_phase;
 static uint8_t previous_actor_count;
@@ -546,29 +547,34 @@ static void draw_guide(void) {
     center_text(3, "UP DOWN TO SCROLL", 1);
     center_text(4, "B BACK", 1);
 
-    center_text(7, "MOVE", 3);
-    center_text(9, "D PAD TO MOVE", 1);
+    center_text(6, "CLEAR THE SECTOR", 3);
+    center_text(7, "ONE HAZARD PER BOX", 1);
+    center_text(8, "BEFORE TIME IS UP", 1);
+    center_text(10, "D PAD TO MOVE", 1);
 
     center_text(12, "MAKE A CUT", 3);
-    write_text(3, 14, "A  HORIZONTAL", 1);
+    write_text(3, 13, "A  HORIZONTAL", 1);
     icon = HORIZONTAL_ICON_TILE;
+    set_bkg_tiles(17, 13, 1, 1, &icon);
+    set_bkg_attributes(17, 13, 1, 1, &palette);
+    write_text(3, 14, "B  VERTICAL", 1);
+    icon = VERTICAL_ICON_TILE;
     set_bkg_tiles(17, 14, 1, 1, &icon);
     set_bkg_attributes(17, 14, 1, 1, &palette);
-    write_text(3, 16, "B  VERTICAL", 1);
-    icon = VERTICAL_ICON_TILE;
-    set_bkg_tiles(17, 16, 1, 1, &icon);
-    set_bkg_attributes(17, 16, 1, 1, &palette);
-    center_text(18, "CUTS GROW BOTH WAYS", 1);
-    center_text(19, "UNTIL THEY HIT WALLS", 1);
-    center_text(20, "HAZARDS BREAK CUTS", 1);
+    center_text(15, "CUTS GROW BOTH WAYS", 1);
+    center_text(16, "UNTIL THEY HIT WALLS", 1);
+    center_text(17, "HAZARDS BREAK CUTS", 1);
 
-    center_text(22, "COLLISIONS", 3);
-    center_text(23, "A HIT STUNS YOU", 1);
-    center_text(24, "FOR 3 SECONDS", 1);
+    center_text(19, "SHIP HITS", 3);
+    center_text(20, "EASY STUN  3 SECONDS", 1);
+    center_text(21, "HARD STUN  4 SECONDS", 1);
+    center_text(22, "THEN 1 SECOND SAFE", 1);
+    center_text(23, "TO MOVE AND FIRE", 1);
 
-    center_text(26, "CLEAR THE SECTOR", 3);
-    center_text(27, "ONE HAZARD PER BOX", 1);
-    center_text(28, "BEFORE TIME IS UP", 1);
+    center_text(25, "HARD MODE", 3);
+    center_text(26, "ROCKS AND BOTH CUTS", 1);
+    center_text(27, "GO 25 PERCENT FASTER", 1);
+    center_text(28, "IN ALL 8 SECTORS", 1);
     center_text(30, "B BACK", 3);
     DISPLAY_ON;
 }
@@ -647,16 +653,21 @@ static void draw_difficulty_selection(void) {
     if (orbit_run_choice == previous_run_choice) return;
     previous_run_choice = orbit_run_choice;
 
-    write_text(4, 7, easy ? ">EASY       " : " EASY       ", easy ? 3 : PAUSE_PALETTE);
-    if (open) {
-        write_text(4, 8, hard ? ">HARD       " : " HARD       ", hard ? 3 : PAUSE_PALETTE);
-        write_text(4, 9, easy || hard ? " QUICK PLAY " : ">QUICK PLAY ",
-                   easy || hard ? PAUSE_PALETTE : 3);
+    if (easy) {
+        write_text(4, 7, ">EASY       ", 3);
     } else {
-        write_text(4, 8, hard ? ">HARD LOCK  " : " HARD LOCK  ", hard ? 2 : PAUSE_PALETTE);
+        write_text(4, 7, " EASY       ", PAUSE_PALETTE);
     }
-    center_text(2, hard ? "NEW GAME PLUS" : "             ", 1);
-    write_text(4, 11, easy ? " MORE ROCKS " : hard ? (open ? " SLOW RAMP  " : " CLEAR EASY ") : " PICK SECTOR",
+    if (open) {
+        if (hard) write_text(4, 8, ">HARD       ", 3);
+        else write_text(4, 8, " HARD       ", PAUSE_PALETTE);
+        if (easy || hard) write_text(4, 9, " QUICK PLAY ", PAUSE_PALETTE);
+        else write_text(4, 9, ">QUICK PLAY ", 3);
+    } else {
+        if (hard) write_text(4, 8, ">HARD LOCK  ", 2);
+        else write_text(4, 8, " HARD LOCK  ", PAUSE_PALETTE);
+    }
+    write_text(4, 11, easy ? " MORE ROCKS " : hard ? (open ? " FASTER PLAY" : " CLEAR EASY ") : " PICK SECTOR",
                PAUSE_PALETTE);
     write_text(4, 13, hard && !open ? "      B BACK" : "A OK  B BACK", PAUSE_PALETTE);
     center_text(16, hard && open && orbit_theme_unlocked < ORBIT_FORTRESS && orbit_theme_choice != ORBIT_POND
@@ -666,6 +677,11 @@ static void draw_difficulty_selection(void) {
 static void draw_level_selection(void) {
     uint8_t sector;
     char label[] = " 01";
+    if (previous_quick_difficulty != orbit_quick_difficulty) {
+        if (orbit_quick_difficulty == ORBIT_HARD) center_text(12, "SELECT  HARD", 3);
+        else center_text(12, "SELECT  EASY", PAUSE_PALETTE);
+        previous_quick_difficulty = orbit_quick_difficulty;
+    }
     if (previous_sector_choice == orbit_sector_choice) return;
     previous_sector_choice = orbit_sector_choice;
     for (sector = 1; sector <= ORBIT_LAST_SECTOR; ++sector) {
@@ -702,7 +718,6 @@ static void draw_overlay(uint8_t state) {
             draw_menu_frame();
             center_text(5, "LEVEL SELECT", 3);
             center_text(6, "QUICK PLAY", PAUSE_PALETTE);
-            center_text(12, "EASY", PAUSE_PALETTE);
             center_text(13, "A GO  B BACK", PAUSE_PALETTE);
             break;
         case ORBIT_CLEAR: write_text(4, 9, "SECTOR CLEAR", 3); break;
@@ -1107,6 +1122,7 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
         } else if (state == ORBIT_LEVEL_SELECT) {
             HIDE_SPRITES;
             previous_sector_choice = 255;
+            previous_quick_difficulty = 255;
         } else if (state != ORBIT_READY) {
             SHOW_SPRITES;
             if (previous_state != ORBIT_PLAY && previous_state != 255) draw_arena_map();

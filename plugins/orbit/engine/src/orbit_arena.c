@@ -9,6 +9,7 @@ OrbitRoom orbit_rooms[ORBIT_MAX_WALLS + 1];
 OrbitWall orbit_walls[ORBIT_MAX_WALLS];
 uint8_t orbit_wall_count;
 OrbitShot orbit_shot;
+static uint8_t growth_half_pixel;
 
 void arena_reset(void) BANKED {
     orbit_rooms[0].left = ORBIT_LEFT;
@@ -45,6 +46,7 @@ void arena_fire(uint8_t vertical, uint8_t x, uint8_t y) BANKED {
     if (target == 0xffu) return;
 
     room = &orbit_rooms[target];
+    growth_half_pixel = 0;
     orbit_shot.active = 1;
     orbit_shot.room = target;
     orbit_shot.wall.vertical = vertical;
@@ -114,17 +116,23 @@ uint8_t arena_tick(void) BANKED {
     int16_t fixed_min, lo, hi;
     OrbitWall *wall = &orbit_shot.wall;
 
+    uint8_t growth = SHOT_GROWTH;
     if (!orbit_shot.active) return 0;
+    if (orbit_difficulty == ORBIT_HARD) {
+        /* Each tip advances 2.5 pixels per tick, in whole-pixel steps. */
+        growth += growth_half_pixel;
+        growth_half_pixel ^= 1;
+    }
 
-    if (wall->lo - orbit_shot.target_lo <= SHOT_GROWTH) {
+    if (wall->lo - orbit_shot.target_lo <= growth) {
         wall->lo = orbit_shot.target_lo;
     } else {
-        wall->lo -= SHOT_GROWTH;
+        wall->lo -= growth;
     }
-    if (orbit_shot.target_hi - wall->hi <= SHOT_GROWTH) {
+    if (orbit_shot.target_hi - wall->hi <= growth) {
         wall->hi = orbit_shot.target_hi;
     } else {
-        wall->hi += SHOT_GROWTH;
+        wall->hi += growth;
     }
 
     fixed_min = (int16_t)wall->fixed * ORBIT_FP - radius;

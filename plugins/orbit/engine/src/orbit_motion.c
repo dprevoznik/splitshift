@@ -5,9 +5,10 @@
 #define SHIP_SPEED 34
 #define SHIP_DIAGONAL_SPEED 24
 #define SHIP_RADIUS 3
+#define STUN_RECOVERY_FRAMES 60
 #define CONTACT_DISTANCE (ORBIT_RADIUS * 2)
 #define MAX_ROCK_COMPONENT 76
-#define SECTOR_ONE_SPEED 14
+#define BASE_ROCK_SPEED 14
 #define SPAWN_INSET 8
 #define SPAWN_SHIP_CLEARANCE 18
 
@@ -15,6 +16,7 @@ OrbitRock orbit_rocks[ORBIT_MAX_ROCKS];
 uint8_t orbit_rock_count;
 int16_t orbit_ship_x, orbit_ship_y;
 uint8_t orbit_stun;
+static uint8_t recovery_frames;
 
 static uint8_t rock_x[ORBIT_MAX_ROCKS], rock_y[ORBIT_MAX_ROCKS];
 static uint16_t random_state;
@@ -46,14 +48,13 @@ static uint8_t spawn_clear(uint8_t x, uint8_t y, uint8_t count) {
     return 1;
 }
 
-static int16_t heading_velocity(uint8_t heading, uint8_t speed_increase) {
-    uint8_t easy = (SECTOR_ONE_SPEED * heading + 8) >> 4;
-    /* Keep the original Easy components. Apply Hard's ramp separately at
-     * the simulation's 1/32-pixel precision. */
-    return easy * 2 + ((speed_increase * heading + 8) >> 4);
+static int16_t heading_velocity(uint8_t heading, uint8_t difficulty) {
+    uint8_t easy = (BASE_ROCK_SPEED * heading + 8) >> 4;
+    /* Round the scaled component to the nearest 1/32 pixel per tick. */
+    return difficulty == ORBIT_HARD ? (easy * 5 + 1) / 2 : easy * 2;
 }
 
-static void spawn_rock(uint8_t index, uint8_t speed_increase) {
+static void spawn_rock(uint8_t index, uint8_t difficulty) {
     static const uint8_t headings[][2] = {{16, 0}, {15, 6}, {11, 11}, {6, 15}, {0, 16}};
     OrbitRock *rock = &orbit_rocks[index];
     uint8_t attempt, x, y, heading, signs;
@@ -83,23 +84,22 @@ static void spawn_rock(uint8_t index, uint8_t speed_increase) {
     signs = random_byte();
     // Use all five first-quadrant headings, then reflect it into any quadrant.
     heading = random_byte() % 5;
-    rock->vx = heading_velocity(headings[heading][0], speed_increase);
-    rock->vy = heading_velocity(headings[heading][1], speed_increase);
+    rock->vx = heading_velocity(headings[heading][0], difficulty);
+    rock->vy = heading_velocity(headings[heading][1], difficulty);
     if (signs & 1) rock->vx = -rock->vx;
     if (signs & 2) rock->vy = -rock->vy;
 }
 
 void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED {
     uint8_t i;
-    uint8_t speed_increase;
     if (level >= ORBIT_MAX_ROCKS) level = ORBIT_MAX_ROCKS - 1;
-    speed_increase = difficulty == ORBIT_HARD ? level - 1u : 0;
     orbit_rock_count = level + 1;
     orbit_ship_x = (ORBIT_LEFT + ORBIT_RIGHT) * (ORBIT_FP / 2);
     orbit_ship_y = (ORBIT_TOP + ORBIT_BOTTOM) * (ORBIT_FP / 2);
     orbit_stun = 0;
+    recovery_frames = 0;
     random_state = seed ? seed : 1;
-    for (i = 0; i < orbit_rock_count; ++i) spawn_rock(i, speed_increase);
+    for (i = 0; i < orbit_rock_count; ++i) spawn_rock(i, difficulty);
     if (opening_ready && level == 1 && difficulty == ORBIT_EASY) {
         /* The title also seeds the simulation. On the first live attempt, place
          * the two rocks diagonally apart so either button teaches a clean cut. */
@@ -141,24 +141,25 @@ static void bounce_pair(OrbitRock *a, OrbitRock *b, int8_t dx, int8_t dy,
     // Approximate the contact normal by an axis or diagonal. Exchanging
     // normal velocities gives an equal-mass bounce without division by distance.
     if (abs_x > 2 * abs_y || (abs_x == 0 && abs_y == 0)) {
-        if ((dx >= 0 && delta_x > 0) || (dx < 0 && delta_x < 0)) {
-            a->vx = b->vx;
-            b->vx += delta_x;
-        }
-        return;
+        if (dx >= 0 ? delta_x <= 0 : delta_x >= 0) return;
+        delta_y = 0;
+    } else if (abs_y > 2 * abs_x) {
+        if (dy >= 0 ? delta_y <= 0 : delta_y >= 0) return;
+        delta_x = 0;
+    } else {
+        impulse = (dx < 0 ? -delta_x : delta_x) + (dy < 0 ? -delta_y : delta_y);
+        if (impulse <= 0) return;
+        impulse >>= 1;
+        delta_x = dx < 0 ? -impulse : impulse;
+        delta_y = dy < 0 ? -impulse : impulse;
     }
-    if (abs_y > 2 * abs_x) {
-        if ((dy >= 0 && delta_y > 0) || (dy < 0 && delta_y < 0)) {
-            a->vy = b->vy;
-            b->vy += delta_y;
-        }
-        return;
+    /* If exchanging just the normal component would stop either asteroid,
+     * exchange their whole trajectories so both leave the contact moving. */
+    if ((a->vx == delta_x && a->vy == delta_y) ||
+        (b->vx == -delta_x && b->vy == -delta_y)) {
+        delta_x = a->vx - b->vx;
+        delta_y = a->vy - b->vy;
     }
-    impulse = (dx < 0 ? -delta_x : delta_x) + (dy < 0 ? -delta_y : delta_y);
-    if (impulse <= 0) return;
-    impulse >>= 1;
-    delta_x = dx < 0 ? -impulse : impulse;
-    delta_y = dy < 0 ? -impulse : impulse;
     a->vx = cap_component(a->vx - delta_x);
     a->vy = cap_component(a->vy - delta_y);
     b->vx = cap_component(b->vx + delta_x);
@@ -229,7 +230,8 @@ static uint8_t ship_contact(void) {
         dx = near_x < radius ? radius - near_x : near_x - radius;
         dy = near_y < radius ? radius - near_y : near_y - radius;
         if (squares[dx] + squares[dy] <= radius * radius) {
-            orbit_stun = ORBIT_STUN_FRAMES;
+            orbit_stun = orbit_difficulty == ORBIT_HARD ? ORBIT_HARD_STUN_FRAMES : ORBIT_EASY_STUN_FRAMES;
+            recovery_frames = STUN_RECOVERY_FRAMES;
             return 1;
         }
     }
@@ -238,10 +240,13 @@ static uint8_t ship_contact(void) {
 
 uint8_t motion_tick(uint8_t held) BANKED {
     int8_t dx, dy, speed;
+    uint8_t recovering;
     opening_ready = 0;
     move_rocks();
     if (orbit_stun && --orbit_stun) return 0;
-    if (ship_contact()) return 0;
+    recovering = recovery_frames;
+    if (recovering) --recovery_frames;
+    else if (ship_contact()) return 0;
 
     dx = (held & J_RIGHT ? 1 : 0) - (held & J_LEFT ? 1 : 0);
     dy = (held & J_DOWN ? 1 : 0) - (held & J_UP ? 1 : 0);
@@ -265,5 +270,5 @@ uint8_t motion_tick(uint8_t held) BANKED {
             orbit_ship_y = (ORBIT_BOTTOM - SHIP_RADIUS) * ORBIT_FP;
         }
     }
-    return !ship_contact();
+    return recovering || !ship_contact();
 }
