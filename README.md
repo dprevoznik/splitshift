@@ -34,3 +34,5 @@ Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot
 Open **Themes** from the Home Screen, use **Left** and **Right** to browse, and press **A** to equip an available theme. Your choice stays equipped for the whole run.
 
 **Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Finish **Easy** to unlock **Pond**, then finish **Medium** to unlock **Death Star Run**. Unlocks and your equipped theme are saved on your cartridge or emulator.
+
+[Release instructions for maintainers](docs/releasing.md)
