@@ -6,7 +6,7 @@ Fly between bouncing asteroids and cut the arena into smaller rooms. You've got 
 
 In fourth grade, after I finished my work, I used to play a game online. Years later I could still picture the little cursor ship and remember watching a rock bounce, waiting for my chance to draw a line across the room. I could never find the game again. Splitshift is what I built for the Chromatic from that memory.
 
-![The ship fires a horizontal divider, then a vertical one to isolate the last two asteroids.](docs/gameplay.gif)
+![Ion Veil gameplay shows growing dividers, a sector clear, and the next sector in the full-width arena.](docs/gameplay.gif)
 
 [Download Splitshift for ModRetro Chromatic or a Game Boy Color emulator](cartridge/splitshift.gbc)
 
@@ -29,10 +29,10 @@ Each run has 11 sectors. You begin with two asteroids and face one more in each 
 
 Press **Start** to pause. Choose **Continue** to pick up in the middle of a shot, or **Home Screen** to end the run.
 
-## Themes
+## Themes and unlocks
 
 Open **Themes** from the Home Screen, use **Left** and **Right** to browse, and press **A** to equip an available theme. Your choice stays equipped for the whole run.
 
-**Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Finish **Easy** to unlock **Pond**, then finish **Medium** to unlock **Death Star Run**. Unlocks and your equipped theme are saved on your cartridge or emulator.
+**Classic**, **Ion Veil**, and **Solar Forge** are available from the start. Clear all 11 sectors on **Easy** to unlock a bonus theme and **Medium (New Game+)**. Clear all 11 sectors on Medium to unlock one more bonus theme. Unlocks and your equipped theme are saved on your cartridge or emulator.
 
 [Release instructions for maintainers](docs/releasing.md)
