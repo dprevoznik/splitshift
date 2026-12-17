@@ -1,5 +1,7 @@
 # Splitshift
 
+![Splitshift title screen on a classroom computer at sunset](docs/splitshift-cover.png)
+
 Fly between bouncing asteroids and cut the arena into smaller rooms. You've got 60 seconds to give every asteroid a room of its own. One well-timed cut can finish a sector. An asteroid clipping your line a moment too soon can undo the whole shot.
 
 ## Where it came from
