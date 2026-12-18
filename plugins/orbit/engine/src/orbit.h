@@ -15,6 +15,15 @@
 #define ORBIT_RADIUS 3
 #define ORBIT_EASY_STUN_FRAMES 179
 #define ORBIT_HARD_STUN_FRAMES 239
+/* Physics commits and drawing run sequentially. Share their temporary
+ * buffers to leave the CPU stack enough space on the Game Boy. */
+typedef union {
+    uint8_t counts[ORBIT_MAX_WALLS + 1];
+    struct { uint8_t tiles[20], palettes[20]; } row;
+    struct { uint8_t pixels[16], terrain[16]; } tile;
+    uint8_t hud[32];
+} OrbitScratch;
+extern OrbitScratch orbit_scratch;
 typedef struct { uint8_t left, top, right, bottom; } OrbitRoom;
 typedef struct { uint8_t vertical, fixed, lo, hi; } OrbitWall;
 typedef struct { int16_t x, y, vx, vy; uint8_t room; } OrbitRock;
@@ -30,6 +39,7 @@ extern OrbitRock orbit_rocks[ORBIT_MAX_ROCKS];
 extern uint8_t orbit_rock_count;
 extern int16_t orbit_ship_x, orbit_ship_y;
 extern uint8_t orbit_stun;
+extern uint8_t orbit_recovery_frames;
 extern uint8_t orbit_pause_choice;
 extern uint8_t orbit_home_choice;
 extern uint8_t orbit_guide_scroll;
@@ -41,9 +51,23 @@ extern uint8_t orbit_sector_choice;
 extern uint8_t orbit_restart;
 extern uint8_t orbit_theme;
 extern uint8_t orbit_theme_choice;
-extern uint8_t orbit_theme_unlocked;
+extern uint8_t orbit_theme_unlocked, orbit_first_clear;
 extern uint8_t orbit_theme_cursor;
 extern uint8_t orbit_new_theme;
+extern uint8_t orbit_divider_broken;
+extern uint8_t orbit_isolations_this_cut;
+/* Times are elapsed simulation hundredths. A zero best means no record. */
+extern uint16_t orbit_sector_best[2][ORBIT_LAST_SECTOR];
+extern uint8_t orbit_sector_stars[2];
+extern uint16_t orbit_clear_time, orbit_clear_previous_best;
+extern uint8_t orbit_clear_perfect, orbit_clear_new_best;
+extern uint32_t orbit_campaign_time, orbit_campaign_best[2];
+extern uint16_t orbit_campaign_stuns;
+extern uint8_t orbit_campaign_perfect, orbit_campaign_new_best;
+void records_load(void) BANKED;
+void records_save(void) BANKED;
+void records_campaign_finish(uint8_t difficulty) BANKED;
+uint8_t extra_arena_tile(uint8_t theme, uint8_t x, uint8_t y, uint8_t *tile) BANKED;
 void theme_arena_tile(uint8_t theme, uint8_t x, uint8_t y, uint8_t *tile) BANKED;
 void theme_load_sprites(uint8_t theme) BANKED;
 void theme_load_preview(uint8_t theme, uint8_t first_tile) BANKED;
@@ -75,6 +99,7 @@ void title_music_stop(void) BANKED;
 #define ORBIT_THEMES 7
 #define ORBIT_GUIDE 8
 #define ORBIT_LEVEL_SELECT 9
+#define ORBIT_STATS 10
 #define ORBIT_RUN_QUICK_PLAY 2
 #define ORBIT_PAUSE_CONTINUE 0
 #define ORBIT_PAUSE_RESTART 1
@@ -90,6 +115,15 @@ void title_music_stop(void) BANKED;
 #define ORBIT_SOLAR 2
 #define ORBIT_POND 3
 #define ORBIT_FORTRESS 4
+#define ORBIT_JURASSIC 5
+#define ORBIT_PIZZA 6
+#define ORBIT_ROUNDUP 7
+#define ORBIT_LAST_THEME ORBIT_ROUNDUP
+/* Each theme owns a bit. Any first Easy clear earns a non-default theme. */
+#define THEME_BIT(t) (1u << (t))
+#define DEFAULT_THEMES (THEME_BIT(ORBIT_CLASSIC) | THEME_BIT(ORBIT_ION) | THEME_BIT(ORBIT_SOLAR))
+#define THEME_AVAILABLE(t) ((orbit_theme_unlocked & THEME_BIT(t)) != 0)
+#define CAMPAIGN_CLEARED (orbit_theme_unlocked != DEFAULT_THEMES)
 #define ORBIT_PILOT_FIRST_TILE 184
 #define ORBIT_ROCK_TILE 41
 #define ORBIT_ROCK_ROTATION_TILE 54

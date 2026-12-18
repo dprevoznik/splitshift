@@ -7,9 +7,12 @@
 #define LOCK_FIRST_SPRITE 26
 #define LOCK_TILE 250
 #define LOCK_PALETTE 4
-#define LOCK_FRAMES 16
+#define LOCK_FRAMES 26
+#define FLASH_FIRST_SPRITE 30
+#define FLASH_FRAMES 10
 #define FX_FIRST_TILE 246
 #define SHATTER_PALETTE 6
+#define RIPPLE_TILE 253
 #define STUN_PALETTE 7
 #define SHATTER_FRAMES 12
 #define STUN_FX_FRAMES 16
@@ -20,6 +23,7 @@ typedef struct {
 } Burst;
 
 static Burst shatter, stun;
+static uint8_t flash_frames, committed_walls;
 static uint8_t shatter_vertical;
 static uint8_t lock_frames[2];
 static OrbitRoom lock_room[2];
@@ -39,6 +43,13 @@ static const uint8_t fx_tiles[] = {
     0,0, 0,0, 0,0, 8,0, 0,0, 0,0, 0,0, 0,0,
     /* Short, jagged arc. */
     0,0, 0,0, 0x10,0x10, 8,0x18, 0x10,0x18, 0,0x10, 0,0, 0,0
+};
+
+/* Two widening water rings and a falling drop. Reuse the shatter OAM slots. */
+static const uint8_t pond_tiles[] = {
+    0,0, 0,0, 0,0, 0,0x18, 0x24,0x24, 0,0x18, 0,0, 0,0,
+    0,0, 0,0, 0x3c,0, 0,0x42, 0x81,0, 0,0x42, 0x3c,0, 0,0,
+    0,0, 0,0, 0,8, 8,0x18, 0,0x18, 0,0, 0,0, 0,0
 };
 
 static const int8_t orbit_x[] = {9,8,6,3,0,-3,-6,-8,-9,-8,-6,-3,0,3,6,8};
@@ -69,6 +80,7 @@ void fx_init(void) BANKED {
     };
     uint8_t index;
     VBK_REG = 1;
+    set_sprite_data(RIPPLE_TILE, 3, pond_tiles);
     set_sprite_data(FX_FIRST_TILE, 4, fx_tiles);
     set_sprite_data(LOCK_TILE, 1, lock_tile);
     VBK_REG = 0;
@@ -82,11 +94,16 @@ void fx_init(void) BANKED {
         uint8_t flip = (index & 1) ? S_FLIPX | S_FLIPY : 0;
         set_sprite_prop(LOCK_FIRST_SPRITE + index, S_BANK | LOCK_PALETTE | flip);
     }
+    set_sprite_prop(FLASH_FIRST_SPRITE, S_BANK | LOCK_PALETTE);
+    set_sprite_prop(FLASH_FIRST_SPRITE + 1, S_BANK | LOCK_PALETTE);
     fx_clear();
 }
 
 void fx_clear(void) BANKED {
     uint8_t index;
+    committed_walls = flash_frames = 0;
+    move_sprite(FLASH_FIRST_SPRITE, 0, 0);
+    move_sprite(FLASH_FIRST_SPRITE + 1, 0, 0);
     lock_frames[0] = lock_frames[1] = 0;
     for (index = 0; index < 4; ++index) move_sprite(LOCK_FIRST_SPRITE + index, 0, 0);
     shatter.remaining = 0;
@@ -96,6 +113,9 @@ void fx_clear(void) BANKED {
 }
 
 void fx_wall_break(uint8_t x, uint8_t y, uint8_t vertical) BANKED {
+    uint8_t slot;
+    uint8_t palette = orbit_theme == ORBIT_POND ? LOCK_PALETTE : SHATTER_PALETTE;
+    for (slot = 0; slot < 3; ++slot) set_sprite_prop(SHATTER_SPRITE + slot, S_BANK | palette);
     shatter.x = x;
     shatter.y = y;
     shatter.remaining = SHATTER_FRAMES;
@@ -116,6 +136,16 @@ static void draw_shatter(void) {
     int8_t dy = shatter_vertical ? spread : lift;
     uint8_t tile = FX_FIRST_TILE + (age < 7 ? 1 : 2);
 
+    if (orbit_theme == ORBIT_POND) {
+        static const int8_t height[] = {0, 3, 5, 6, 7, 7, 6, 5, 3, 0, 0, 0};
+        int16_t y = (int16_t)shatter.y - height[age];
+        tile = age < 9 ? RIPPLE_TILE + 2 : RIPPLE_TILE;
+        draw_mote(SHATTER_SPRITE, RIPPLE_TILE + (age >= 4), shatter.x, shatter.y);
+        draw_mote(SHATTER_SPRITE + 1, tile, (int16_t)shatter.x + lift, y);
+        draw_mote(SHATTER_SPRITE + 2, tile, (int16_t)shatter.x - lift, y);
+        if (--shatter.remaining == 0) hide_burst(SHATTER_SPRITE);
+        return;
+    }
     if (age < 3) {
         draw_mote(SHATTER_SPRITE, FX_FIRST_TILE, shatter.x, shatter.y);
     } else {
@@ -148,7 +178,7 @@ static void draw_lock(uint8_t index) {
     const OrbitRoom *room = &lock_room[index];
     uint8_t slot = LOCK_FIRST_SPRITE + (index << 1);
     uint8_t remaining = --lock_frames[index];
-    if (remaining && (remaining & 4u)) {
+    if (remaining > 17 || (remaining && remaining < 13)) {
         draw_mote(slot, LOCK_TILE, room->left + 4, room->top + 4);
         draw_mote(slot + 1, LOCK_TILE, room->right - 4, room->bottom - 4);
     } else {
@@ -157,7 +187,30 @@ static void draw_lock(uint8_t index) {
     }
 }
 
+/* A pair of glints sweeps inward along the newest solid divider. */
+static void draw_flash(void) {
+    const OrbitWall *wall = &orbit_walls[committed_walls - 1];
+    uint8_t distance = ((uint16_t)(wall->hi - wall->lo) * (FLASH_FRAMES - flash_frames)) / (2 * FLASH_FRAMES);
+    uint8_t low = wall->lo + distance;
+    uint8_t high = wall->hi - distance;
+    if (--flash_frames == 0) {
+        move_sprite(FLASH_FIRST_SPRITE, 0, 0);
+        move_sprite(FLASH_FIRST_SPRITE + 1, 0, 0);
+    } else if (wall->vertical) {
+        draw_mote(FLASH_FIRST_SPRITE, FX_FIRST_TILE, wall->fixed, low);
+        draw_mote(FLASH_FIRST_SPRITE + 1, FX_FIRST_TILE, wall->fixed, high);
+    } else {
+        draw_mote(FLASH_FIRST_SPRITE, FX_FIRST_TILE, low, wall->fixed);
+        draw_mote(FLASH_FIRST_SPRITE + 1, FX_FIRST_TILE, high, wall->fixed);
+    }
+}
+
 void fx_frame(void) BANKED {
+    if (orbit_wall_count > committed_walls) {
+        committed_walls = orbit_wall_count;
+        flash_frames = FLASH_FRAMES;
+    }
+    if (flash_frames) draw_flash();
     if (shatter.remaining) draw_shatter();
     if (stun.remaining) draw_stun();
     if (lock_frames[0]) draw_lock(0);

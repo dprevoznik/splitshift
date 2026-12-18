@@ -7,13 +7,13 @@ from random import Random
 from PIL import Image, ImageDraw
 
 OUTPUT = Path(__file__).parent
-SIZE = (136, 136)
-ION_ARENA = [(11, 9, 33), (30, 22, 63), (57, 41, 102), (96, 72, 147)]
+SIZE = (160, 136)
+ION_ARENA = [(8, 8, 33), (16, 16, 49), (41, 33, 74), (74, 58, 115)]
 ION_PILOT = [(0, 0, 0), (62, 32, 130), (108, 130, 255), (219, 249, 255)]
-ION_ROCKS = [(0, 0, 0), (76, 21, 117), (170, 57, 239), (255, 156, 242)]
-SOLAR_ARENA = [(22, 8, 13), (62, 19, 20), (111, 42, 25), (170, 73, 33)]
-SOLAR_PILOT = [(0, 0, 0), (119, 28, 20), (251, 121, 31), (255, 245, 164)]
-SOLAR_ROCKS = [(0, 0, 0), (98, 28, 30), (210, 68, 27), (255, 186, 85)]
+ION_ROCKS = [(0, 0, 0), (99, 33, 165), (189, 82, 255), (255, 239, 255)]
+SOLAR_ARENA = [(16, 8, 8), (41, 16, 16), (74, 25, 16), (115, 41, 25)]
+SOLAR_PILOT = [(0, 0, 0), (115, 58, 8), (255, 189, 33), (255, 255, 247)]
+SOLAR_ROCKS = [(0, 0, 0), (74, 16, 16), (214, 58, 8), (255, 140, 16)]
 
 
 def image(size, palette):
@@ -45,8 +45,8 @@ def ion_veil():
 
     # A curtain of aurora folds across the sky with stepped faces and luminous seams.
     ridge = [(0, 16), (13, 24), (27, 33), (41, 31), (58, 20),
-             (73, 13), (85, 16), (103, 29), (116, 32), (135, 24)]
-    depths = (13, 22, 28, 15, 24, 28, 34, 21, 18, 8)
+             (73, 13), (85, 16), (103, 29), (116, 32), (135, 24), (147, 17), (159, 19)]
+    depths = (13, 22, 28, 15, 24, 28, 34, 21, 18, 8, 16, 24)
     end = [(x, y + depth) for (x, y), depth in zip(ridge, depths)]
     draw.polygon(ridge + list(reversed(end)), fill=1)
     for index in range(len(ridge) - 1):
@@ -59,10 +59,10 @@ def ion_veil():
             draw.line([(x + 3, y + 3), (lower_x + 2, lower_y - 5)], fill=3)
     draw.line(ridge, fill=3)
     draw.line([(0, 23), (14, 33), (29, 39), (39, 38), (57, 31), (70, 25),
-               (84, 26), (99, 41), (115, 47), (135, 36)], fill=2)
+               (84, 26), (99, 41), (115, 47), (135, 36), (148, 24), (159, 27)], fill=2)
 
     # A tilted ring passes behind the planet and reappears across its face.
-    cx, cy, radius = 105, 108, 31
+    cx, cy, radius = 123, 108, 31
     for y in range(66, SIZE[1]):
         for x in range(42, SIZE[0]):
             dx, dy = x - cx, y - cy
@@ -81,6 +81,17 @@ def ion_veil():
                     shade = 3
                 canvas.putpixel((x, y), shade)
 
+    # Layer the dark foothills below the open sky. Accents hug only the
+    # windward faces, so no horizontal ridge reads as a completed cut.
+    peaks = [(0, 104), (12, 96), (20, 104), (36, 84), (56, 108),
+             (64, 101), (83, 120), (94, 135)]
+    draw.polygon(peaks + [(0, 135)], fill=1)
+    for x, y in ((12, 96), (36, 84), (64, 101)):
+        draw.polygon([(x, y), (x - 10, y + 13), (x - 5, y + 10),
+                      (x - 6, y + 14), (x, y + 6), (x + 4, y + 7)], fill=2)
+        draw.line([(x, y), (x + 4, y + 5), (x + 4, y + 8), (x + 9, y + 14)], fill=0)
+    draw.polygon([(0, 120), (13, 112), (20, 118), (30, 110), (48, 123),
+                  (58, 119), (81, 135), (0, 135)], fill=0)
     for x, y in ((24, 73), (47, 91), (68, 60), (12, 115), (122, 61)):
         draw.line((x - 2, y, x + 2, y), fill=2)
         draw.line((x, y - 2, x, y + 2), fill=2)
@@ -92,6 +103,15 @@ def solar_forge():
     canvas = image(SIZE, SOLAR_ARENA)
     draw = ImageDraw.Draw(canvas)
     stars(canvas, 534, lambda x, y: x < 66 and y > 49)
+
+    # A small eclipsed moon balances the hot limb. The broken crescent
+    # resolves to one-pixel slivers on the native 160-wide canvas.
+    draw.ellipse((107, 16, 145, 54), fill=1)
+    draw.ellipse((110, 13, 148, 51), fill=0)
+    draw.arc((107, 16, 145, 54), 58, 190, fill=2)
+    draw.arc((108, 16, 144, 53), 110, 148, fill=3)
+    for x, y in ((103, 28), (112, 58), (132, 56), (142, 48)):
+        draw.line((x, y, x + 2, y - 1), fill=2)
 
     # The sun rises at lower left. Broad convection bands remain legible
     # behind the player and are broken by narrow, hotter seams.
@@ -121,6 +141,12 @@ def solar_forge():
         draw.line(loop, fill=1, width=5)
         draw.line(loop, fill=2, width=3)
         draw.line([(x, y - 1) for x, y in loop], fill=3)
+    # Nested filaments taper into dark gaps inside the broad eruptions.
+    for path in ([(29, 57), (32, 50), (40, 48), (47, 51), (50, 61)],
+                 [(75, 91), (82, 87), (88, 90), (89, 97), (85, 102)]):
+        draw.line(path, fill=1, width=3)
+        draw.line(path, fill=2)
+        draw.line(path[1:3], fill=3)
     for x, y in ((42, 37), (33, 29), (61, 45), (65, 60), (99, 80), (100, 111), (112, 103)):
         draw.line((x, y, x + 3, y + 1), fill=2)
         draw.point((x, y), fill=3)
@@ -158,9 +184,9 @@ ION_SHIP = [
     "0000000110000000",
 ]
 ION_CRYSTALS = [
-    ["00030000", "00332000", "03332200", "03321200", "03211220", "02122310", "00223100", "00011000"],
-    ["00003000", "00333200", "03212100", "03232100", "03223300", "02123200", "00132000", "00020000"],
-    ["00000000", "00233000", "03332200", "03123210", "03223110", "02112100", "00231000", "00010000"],
+    ["00030000", "00332000", "03332200", "03331200", "03231220", "02122310", "00223100", "00011000"],
+    ["00003000", "00333200", "03212100", "03233100", "03223300", "02123200", "00132000", "00020000"],
+    ["00000000", "00233000", "03332200", "03133210", "03223110", "02112100", "00231000", "00010000"],
 ]
 SOLAR_SHIP = [
     "0000000330000000",
@@ -181,9 +207,9 @@ SOLAR_SHIP = [
     "0000012002100000",
 ]
 SOLAR_STONES = [
-    ["00033000", "00221300", "03321320", "03111220", "03233110", "02213210", "00122300", "00010000"],
-    ["00000000", "00233200", "03311320", "02223110", "01232120", "02332200", "00111000", "00000000"],
-    ["00032000", "00322100", "03312210", "03132310", "02123320", "02211210", "00112100", "00010000"],
+    ["00011000", "00122100", "01232110", "01233210", "01233110", "01123210", "00112100", "00010000"],
+    ["00000000", "00121100", "01232210", "01233110", "01133210", "01232100", "00111000", "00000000"],
+    ["00011000", "00122100", "01213210", "01233310", "01133210", "01221110", "00112100", "00010000"],
 ]
 
 

@@ -15,11 +15,11 @@ def save_indexed(image, filename, colors, transparent=False):
 
 
 def draw_arena():
-    arena = Image.new("P", (136, 136))
+    arena = Image.new("P", (160, 136))
     draw = ImageDraw.Draw(arena)
     rng = Random(671)
     for _ in range(47):
-        draw.point((rng.randrange(136), rng.randrange(9, 135)), fill=rng.choice((1, 1, 2)))
+        draw.point((rng.randrange(160), rng.randrange(9, 135)), fill=rng.choice((1, 1, 2)))
     for x, y in ((13, 27), (34, 75), (56, 16), (10, 53), (30, 112)):
         draw.line((x - 2, y, x + 2, y), fill=2)
         draw.line((x, y - 2, x, y + 2), fill=2)
@@ -71,13 +71,21 @@ def draw_arena():
         panels.line((105, 43, x, y), fill=3 if y < 43 else 2)
     panels.ellipse((99, 37, 111, 49), fill=1, outline=3)
     panels.ellipse((102, 40, 108, 46), fill=2)
-    arena.paste(shell, (0, 0), hull)
+    # Recessed ventilation banks and paired marker lights along the decks.
+    for x, y in ((58, 34), (45, 60), (92, 77), (65, 106), (112, 123)):
+        panels.rectangle((x, y, x + 12, y + 4), fill=1)
+        for offset in range(1, 12, 3):
+            panels.line((x + offset, y + 1, x + offset, y + 3), fill=0)
+        panels.line((x + 1, y + 5, x + 8, y + 5), fill=3)
+        panels.point((x + 11, y + 3), fill=3)
+    # Move the shell intact. A horizontal stretch would ovalize the dish.
+    arena.paste(shell, (24, 0), hull)
 
     # Clip foreground paint just inside the actual playfield.
-    draw.rectangle((0, 0, 135, 5), fill=0)
-    draw.rectangle((0, 134, 135, 135), fill=0)
+    draw.rectangle((0, 0, 159, 5), fill=0)
+    draw.rectangle((0, 134, 159, 135), fill=0)
     save_indexed(arena, "fortress-arena.png",
-                 [(10, 13, 34), (32, 41, 68), (56, 68, 102), (94, 110, 156)])
+                 [(8, 8, 33), (16, 25, 49), (33, 41, 66), (58, 66, 99)])
 
 
 def sprite_from_rows(rows):
@@ -120,7 +128,7 @@ def draw_sprites():
     for index, pixels in enumerate(drones):
         sheet.paste(sprite_from_rows(pixels), (index * 8, 0))
     save_indexed(sheet, "fortress-rocks.png",
-                 [(0, 0, 0), (66, 90, 164), (148, 164, 230), (255, 189, 115)], True)
+                 [(0, 0, 0), (90, 115, 181), (173, 197, 255), (255, 173, 49)], True)
 
 
 if __name__ == "__main__":

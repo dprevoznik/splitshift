@@ -16,11 +16,10 @@ OrbitRock orbit_rocks[ORBIT_MAX_ROCKS];
 uint8_t orbit_rock_count;
 int16_t orbit_ship_x, orbit_ship_y;
 uint8_t orbit_stun;
-static uint8_t recovery_frames;
+uint8_t orbit_recovery_frames;
 
 static uint8_t rock_x[ORBIT_MAX_ROCKS], rock_y[ORBIT_MAX_ROCKS];
 static uint16_t random_state;
-static uint8_t opening_ready = 1;
 static const uint8_t squares[] = {0, 1, 4, 9, 16, 25, 36};
 
 static uint8_t random_byte(void) {
@@ -97,21 +96,10 @@ void motion_reset(uint8_t level, uint16_t seed, uint8_t difficulty) BANKED {
     orbit_ship_x = (ORBIT_LEFT + ORBIT_RIGHT) * (ORBIT_FP / 2);
     orbit_ship_y = (ORBIT_TOP + ORBIT_BOTTOM) * (ORBIT_FP / 2);
     orbit_stun = 0;
-    recovery_frames = 0;
+    orbit_recovery_frames = 0;
     random_state = seed ? seed : 1;
     for (i = 0; i < orbit_rock_count; ++i) spawn_rock(i, difficulty);
-    if (opening_ready && level == 1 && difficulty == ORBIT_EASY) {
-        /* The title also seeds the simulation. On the first live attempt, place
-         * the two rocks diagonally apart so either button teaches a clean cut. */
-        orbit_rocks[0].x = 48 * ORBIT_FP;
-        orbit_rocks[0].y = 47 * ORBIT_FP;
-        orbit_rocks[0].vx = 22;
-        orbit_rocks[0].vy = 16;
-        orbit_rocks[1].x = 111 * ORBIT_FP;
-        orbit_rocks[1].y = 109 * ORBIT_FP;
-        orbit_rocks[1].vx = -22;
-        orbit_rocks[1].vy = -16;
-    }
+
 }
 
 static int16_t bounce(int16_t position, int16_t *velocity, int16_t low, uint16_t span) {
@@ -231,7 +219,7 @@ static uint8_t ship_contact(void) {
         dy = near_y < radius ? radius - near_y : near_y - radius;
         if (squares[dx] + squares[dy] <= radius * radius) {
             orbit_stun = orbit_difficulty == ORBIT_HARD ? ORBIT_HARD_STUN_FRAMES : ORBIT_EASY_STUN_FRAMES;
-            recovery_frames = STUN_RECOVERY_FRAMES;
+            orbit_recovery_frames = STUN_RECOVERY_FRAMES;
             return 1;
         }
     }
@@ -241,11 +229,10 @@ static uint8_t ship_contact(void) {
 uint8_t motion_tick(uint8_t held) BANKED {
     int8_t dx, dy, speed;
     uint8_t recovering;
-    opening_ready = 0;
     move_rocks();
     if (orbit_stun && --orbit_stun) return 0;
-    recovering = recovery_frames;
-    if (recovering) --recovery_frames;
+    recovering = orbit_recovery_frames;
+    if (recovering) --orbit_recovery_frames;
     else if (ship_contact()) return 0;
 
     dx = (held & J_RIGHT ? 1 : 0) - (held & J_LEFT ? 1 : 0);

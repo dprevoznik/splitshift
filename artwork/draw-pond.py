@@ -28,7 +28,7 @@ def lily_pad(draw, x, y, width, height, direction):
     """Draw a cupped leaf with a notched rim, central stem and radial veins."""
     left, top = x - width // 2, y - height // 2
     right, bottom = left + width, top + height
-    silhouette = Image.new("1", (136, 136))
+    silhouette = Image.new("1", (160, 136))
     mask = ImageDraw.Draw(silhouette)
     mask.ellipse((left, top, right, bottom), fill=1)
     mask.polygon(
@@ -53,21 +53,22 @@ def lily_pad(draw, x, y, width, height, direction):
 
 
 def draw_arena():
-    arena = indexed((136, 136), WATER)
+    arena = indexed((160, 136), WATER)
     draw = ImageDraw.Draw(arena)
     # The bank casts irregular color bands into the open water.
     draw.polygon([(0, 7), (43, 7), (38, 14), (23, 20), (19, 27),
                   (9, 29), (0, 40)], fill=1)
-    draw.polygon([(135, 75), (119, 88), (115, 102), (100, 105),
-                  (101, 114), (85, 121), (81, 134), (135, 134)], fill=1)
+    draw.polygon([(159, 75), (143, 88), (139, 102), (124, 105),
+                  (125, 114), (109, 121), (105, 134), (159, 134)], fill=1)
     draw.line([(0, 43), (11, 33), (23, 30), (24, 22), (39, 16)], fill=2)
-    draw.line([(80, 133), (83, 121), (98, 113), (97, 106), (114, 100)], fill=2)
+    draw.line([(104, 133), (107, 121), (122, 113), (121, 106), (138, 100)], fill=2)
 
     for x, y, width, height in (
         (20, 43, 21, 7), (50, 32, 22, 8), (85, 34, 17, 6),
         (108, 65, 23, 8), (28, 86, 23, 9), (44, 108, 23, 9),
         (66, 102, 19, 6), (65, 121, 25, 9), (101, 92, 16, 8),
     ):
+        x = x * 20 // 17
         draw.arc((x - width // 2, y, x + width // 2, y + height), 22, 154, fill=1)
         draw.arc((x - width // 2 + 2, y - 1, x + width // 2 - 2, y + height - 3),
                  36, 145, fill=2)
@@ -86,6 +87,8 @@ def draw_arena():
         [(104, 116), (109, 112), (119, 110), (125, 113), (126, 118), (119, 122), (107, 122)],
         [(90, 131), (96, 125), (103, 125), (106, 132), (103, 135), (89, 135)],
     ):
+        if polygon[0][0] > 80:
+            polygon = [(x + 24, y) for x, y in polygon]
         draw.polygon(polygon, fill=2)
         draw.line(polygon[:4], fill=3)
         draw.line(polygon[3:], fill=0, width=2)
@@ -96,20 +99,25 @@ def draw_arena():
         (21, 107, 29, 17, 1), (32, 121, 17, 10, -1), (11, 123, 12, 8, -1),
         (104, 112, 24, 15, -1), (113, 102, 14, 9, 1),
     ):
-        lily_pad(draw, x, y, width, height, direction)
+        lily_pad(draw, x + (24 if x > 80 else 0), y, width, height, direction)
 
-    for x, y in ((15, 38), (112, 38), (29, 102)):
+    for x, y in ((15, 38), (136, 38), (29, 102)):
         draw.ellipse((x - 7, y, x + 7, y + 5), outline=1)
         draw.polygon(((x, y + 3), (x - 7, y - 1), (x - 3, y), (x - 3, y - 4),
                       (x, y - 2), (x + 3, y - 4), (x + 3, y), (x + 7, y - 1)), fill=3)
         draw.line((x - 4, y + 2, x + 4, y + 2), fill=2)
         draw.point((x, y), fill=1)
 
-    for x, y, direction in ((6, 24, 1), (18, 17, 1), (119, 126, -1), (106, 128, 1)):
+    for x, y, direction in ((6, 24, 1), (18, 17, 1), (143, 126, -1), (130, 128, 1)):
         for dx, dy in ((-4, 11), (0, 15), (4, 10)):
             reed_x = x + dx * direction
             draw.line([(x, y), (reed_x, y - dy)], fill=2)
             draw.line((reed_x, y - dy + 1, reed_x + direction, y - dy - 2), fill=3)
+    # Small mirrored ripple arcs under the flowers, with detached glints.
+    for x, y in ((15, 45), (136, 45), (29, 109), (92, 21), (111, 80)):
+        draw.arc((x - 10, y - 3, x + 10, y + 3), 10, 155, fill=1)
+        draw.line((x - 3, y + 1, x + 3, y + 1), fill=2)
+        draw.point((x + 6, y), fill=2)
     return arena
 
 
@@ -137,10 +145,10 @@ def main():
     fly_frames = (
         (".33..33.", "323..323", ".231132.", "..1221..",
          "..1331..", "...21...", "..1211..", "...11..."),
-        ("........", "........", ".3....3.", "32311323",
-         ".231132.", "..1331..", "..1211..", "...11..."),
-        ("3......3", "323..323", ".231132.", "..1221..",
+        ("........", "........", "33311333", "32122123",
          "..1331..", "...21...", "..1211..", "...11..."),
+        ("........", "........", "...11...", ".312213.",
+         "32133123", "33.21.33", "..1211..", "...11..."),
     )
     flies = indexed((24, 8), FLY)
     for frame, rows in enumerate(fly_frames):

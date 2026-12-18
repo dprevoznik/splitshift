@@ -5,9 +5,9 @@
 #include <string.h>
 #include "orbit.h"
 #include "orbit_pilot.h"
+#include "orbit_menu.h"
+#include "orbit_extra_colors.h"
 
-#define FONT_A 1
-#define FONT_DIGIT 27
 #define LOCK_PIP_TILE 37
 #define HORIZONTAL_ICON_TILE 38
 #define VERTICAL_ICON_TILE 39
@@ -17,10 +17,6 @@
 #define ROCK_VARIANTS 3
 #define ROCK_FIRST_SPRITE PILOT_COMPONENTS
 #define BEAM_FIRST_SPRITE (ROCK_FIRST_SPRITE + ORBIT_MAX_ROCKS)
-#define PAUSE_RAIL_TILE 44
-#define PAUSE_SIDE_TILE 45
-#define PAUSE_CORNER_TILE 46
-#define PAUSE_CURSOR_TILE 47
 #define EMITTER_TILE 53
 #define ROCK_ROTATION_TILE 54
 #define MARQUEE_COLUMNS 20
@@ -33,16 +29,14 @@
 #define ARENA_TILE_BANK_ROW 9
 #define ARENA_X 0
 #define ARENA_Y 1
-#define PAUSE_PANEL_X 3
-#define PAUSE_PANEL_Y 4
-#define PAUSE_PANEL_COLUMNS 14
-#define PAUSE_PANEL_ROWS 11
-#define PAUSE_PALETTE 7
 #define BACKDROP_PALETTE 4
 #define WALL_PALETTE 5
 #define DIVIDER_PALETTE 6
 #define COCKPIT_TILE 160
 #define INACTIVE_PALETTE 0
+/* Arena attributes cache two bits. Code 7 uses slot 0, leaving 7 for pause. */
+#define ACCENT_CODE 7
+#define ARENA_ATTR(p) ((p) == ACCENT_CODE ? 0 : (p))
 
 static const uint16_t backgrounds[] = {
     /* Black, dark rails, live magenta, solid cyan. */
@@ -59,32 +53,39 @@ static const uint16_t backgrounds[] = {
 static const uint16_t field_colors[][4] = {
     {RGB(0, 0, 0), RGB(9, 9, 9), RGB(22, 22, 22), RGB(31, 31, 31)},
     {RGB(1, 1, 4), RGB(6, 4, 10), RGB(31, 10, 27), RGB(5, 26, 31)},
-    {RGB(3, 1, 1), RGB(12, 4, 1), RGB(31, 9, 15), RGB(31, 25, 5)},
+    {RGB(3, 1, 1), RGB(9, 3, 1), RGB(31, 31, 5), RGB(31, 16, 4)},
     {RGB(2, 7, 8), RGB(4, 12, 11), RGB(31, 22, 7), RGB(9, 30, 22)},
-    {RGB(1, 1, 4), RGB(11, 14, 21), RGB(31, 14, 4), RGB(3, 29, 31)},
+    {RGB(1, 1, 4), RGB(6, 8, 13), RGB(31, 14, 4), RGB(3, 29, 31)},
+    {RGB(1, 5, 5), RGB(4, 12, 9), RGB(31, 29, 11), RGB(9, 31, 31)},
+    {RGB(5, 2, 2), RGB(21, 7, 1), RGB(31, 30, 22), RGB(31, 20, 4)},
+    {RGB(6, 3, 3), RGB(17, 8, 4), RGB(31, 31, 31), RGB(31, 29, 13)},
 };
+static const uint16_t accent_colors[][4] = { EXTRA_ACCENTS };
 static const uint16_t backdrop_colors[][4] = {
     {RGB(0, 0, 0), RGB(5, 5, 5), RGB(9, 9, 9), RGB(14, 14, 14)},
-    {RGB(1, 1, 4), RGB(3, 2, 7), RGB(7, 5, 12), RGB(12, 9, 18)},
-    {RGB(2, 1, 1), RGB(7, 2, 2), RGB(13, 5, 3), RGB(21, 9, 4)},
+    {RGB(1, 1, 4), RGB(2, 2, 6), RGB(5, 4, 9), RGB(9, 7, 14)},
+    {RGB(2, 1, 1), RGB(5, 2, 2), RGB(9, 3, 2), RGB(14, 5, 3)},
     {RGB(2, 7, 8), RGB(3, 11, 12), RGB(6, 16, 13), RGB(11, 21, 15)},
-    {RGB(1, 1, 4), RGB(4, 5, 8), RGB(7, 8, 12), RGB(11, 13, 19)},
+    {RGB(1, 1, 4), RGB(2, 3, 6), RGB(4, 5, 8), RGB(7, 8, 12)},
+    EXTRA_TERRAIN
 };
 static const uint16_t actors[][8] = {
     {RGB(0, 0, 0), RGB(7, 7, 7), RGB(18, 18, 18), RGB(31, 31, 31),
      RGB(0, 0, 0), RGB(8, 8, 8), RGB(17, 17, 17), RGB(27, 27, 27)},
     {RGB(0, 0, 0), RGB(7, 4, 16), RGB(13, 16, 31), RGB(27, 31, 31),
-     RGB(0, 0, 0), RGB(9, 2, 14), RGB(21, 7, 29), RGB(31, 19, 30)},
-    {RGB(0, 0, 0), RGB(14, 3, 2), RGB(31, 15, 3), RGB(31, 30, 20),
-     RGB(0, 0, 0), RGB(12, 3, 3), RGB(26, 8, 3), RGB(31, 23, 10)},
+     RGB(0, 0, 0), RGB(12, 4, 20), RGB(23, 10, 31), RGB(31, 29, 31)},
+    {RGB(0, 0, 0), RGB(14, 7, 1), RGB(31, 23, 4), RGB(31, 31, 30),
+     RGB(0, 0, 0), RGB(9, 2, 2), RGB(26, 7, 1), RGB(31, 17, 2)},
     {RGB(0, 0, 0), RGB(2, 8, 5), RGB(9, 25, 11), RGB(29, 31, 17),
      RGB(0, 0, 0), RGB(8, 7, 16), RGB(14, 17, 28), RGB(27, 29, 31)},
     {RGB(0, 0, 0), RGB(8, 10, 19), RGB(30, 6, 12), RGB(31, 30, 26),
-     RGB(0, 0, 0), RGB(8, 11, 20), RGB(18, 20, 28), RGB(31, 23, 14)},
+     RGB(0, 0, 0), RGB(11, 14, 22), RGB(21, 24, 31), RGB(31, 21, 6)},
+    EXTRA_ACTORS
 };
 
 static const char *const theme_names[] = {
-    "CLASSIC", "ION VEIL", "SOLAR FORGE", "POND", "DEATH STAR RUN"
+    "CLASSIC", "ION VEIL", "SOLAR FORGE", "POND", "DEATH STAR RUN",
+    "JURASSIC BREAKOUT", "PEPPERONI PANIC", "ROUNDUP"
 };
 
 /* Five columns, seven rows, with a transparent eighth row. */
@@ -115,21 +116,21 @@ static const uint8_t glyphs[][7] = {
 
 static const uint8_t sprite_data[] = {
     /* Three asteroid silhouettes with lit ridges and recessed craters. */
-    PIXELS(0,0,0,3,3,0,0,0),
+    PIXELS(0,0,0,3,3,2,0,0),
     PIXELS(0,0,3,3,2,2,0,0),
     PIXELS(0,3,2,1,1,2,1,0),
     PIXELS(0,3,2,1,2,3,1,0),
     PIXELS(0,2,2,2,3,2,1,0),
     PIXELS(0,1,2,3,2,1,1,0),
-    PIXELS(0,0,1,2,1,1,0,0),
+    PIXELS(0,0,1,2,2,1,0,0),
     PIXELS(0,0,0,1,0,0,0,0),
 
     PIXELS(0,0,3,3,0,0,0,0),
     PIXELS(0,3,2,2,3,2,0,0),
     PIXELS(0,2,3,2,1,3,1,0),
-    PIXELS(0,3,2,1,1,2,1,0),
-    PIXELS(0,2,2,2,2,3,1,0),
-    PIXELS(0,0,2,3,2,1,0,0),
+    PIXELS(0,0,2,1,1,2,1,0),
+    PIXELS(0,3,2,2,2,3,1,0),
+    PIXELS(0,0,2,3,2,1,1,0),
     PIXELS(0,0,0,1,1,1,0,0),
     PIXELS(0,0,0,0,0,0,0,0),
 
@@ -139,7 +140,7 @@ static const uint8_t sprite_data[] = {
     PIXELS(0,2,1,2,3,2,1,0),
     PIXELS(0,2,1,1,2,2,1,0),
     PIXELS(0,0,2,2,3,1,1,0),
-    PIXELS(0,0,0,1,2,1,0,0),
+    PIXELS(0,0,3,1,2,1,0,0),
     PIXELS(0,0,0,0,1,0,0,0)
 };
 
@@ -180,18 +181,14 @@ static uint8_t previous_home_choice;
 static uint8_t previous_stunned;
 static uint8_t previous_pause_choice;
 static uint8_t previous_run_choice;
-static uint8_t previous_sector_choice;
-static uint8_t previous_quick_difficulty;
 static uint8_t animation_clock;
 static uint8_t previous_actor_phase;
 static uint8_t previous_actor_count;
 static int16_t previous_ship_x, previous_ship_y;
 static uint8_t pilot_pose, pilot_flip;
-static uint8_t tile_data[16];
-static uint8_t terrain_tile[16];
+#define tile_data orbit_scratch.tile.pixels
+#define terrain_tile orbit_scratch.tile.terrain
 static uint8_t arena_palette[ARENA_ROWS][(ORBIT_ARENA_COLUMNS + 3) / 4];
-static uint8_t map_tiles[20];
-static uint8_t map_palette[20];
 
 /* The first nine rows fit above the bank-zero font and sprite tiles.
  * The remaining eight rows occupy bank one below the HUD. */
@@ -207,26 +204,11 @@ static void draw_arena_map(void) {
             map_tiles[x] = arena_tile(x, y);
             uint8_t shift = (x & 3u) << 1;
             uint8_t palette = BACKDROP_PALETTE + ((arena_palette[y][x >> 2] >> shift) & 3u);
-            map_palette[x] = (y < ARENA_TILE_BANK_ROW ? 0 : 8) | palette;
+            map_palette[x] = (y < ARENA_TILE_BANK_ROW ? 0 : 8) | ARENA_ATTR(palette);
         }
         set_bkg_tiles(ARENA_X, y + ARENA_Y, ORBIT_ARENA_COLUMNS, 1, map_tiles);
         set_bkg_attributes(ARENA_X, y + ARENA_Y, ORBIT_ARENA_COLUMNS, 1, map_palette);
     }
-}
-
-static void write_text(uint8_t x, uint8_t y, const char *message, uint8_t palette) {
-    uint8_t n = 0;
-    char character;
-    while ((character = *message++)) {
-        uint8_t tile = 0;
-        if (character >= 'A' && character <= 'Z') tile = FONT_A + character - 'A';
-        if (character >= '0' && character <= '9') tile = FONT_DIGIT + character - '0';
-        if (character == '>') tile = PAUSE_CURSOR_TILE;
-        map_tiles[n] = tile;
-        map_palette[n++] = palette;
-    }
-    set_bkg_tiles(x, y, n, 1, map_tiles);
-    set_bkg_attributes(x, y, n, 1, map_palette);
 }
 
 static uint8_t paint(const OrbitWall *wall, uint8_t x, uint8_t y, uint8_t color) {
@@ -294,8 +276,10 @@ static void redraw_tile(uint8_t x, uint8_t y) {
             }
         }
     }
-    if (x == ARENA_X || x == ARENA_X + ORBIT_ARENA_COLUMNS - 1 ||
-        y == ARENA_Y || y == ARENA_Y + ARENA_ROWS - 1) {
+    /* The pizza crust and checkered liner supply their own edge artwork. */
+    if (orbit_theme != ORBIT_PIZZA &&
+        (x == ARENA_X || x == ARENA_X + ORBIT_ARENA_COLUMNS - 1 ||
+         y == ARENA_Y || y == ARENA_Y + ARENA_ROWS - 1)) {
         for (index = 0; index != 4; ++index) {
             has_divider |= paint(&borders[index], tile_x, tile_y, 1);
         }
@@ -313,7 +297,8 @@ static void redraw_tile(uint8_t x, uint8_t y) {
     }
     if (orbit_theme != ORBIT_CLASSIC) {
         if (has_divider) {
-            theme_arena_tile(orbit_theme, x - ARENA_X, y - ARENA_Y, terrain_tile);
+            if (orbit_theme >= ORBIT_JURASSIC) extra_arena_tile(orbit_theme, column, row, terrain_tile);
+            else theme_arena_tile(orbit_theme, column, row, terrain_tile);
             if (!growing) palette = WALL_PALETTE;
             for (index = 0; index < 16; index += 2) {
                 uint8_t low = terrain_tile[index], high = terrain_tile[index + 1];
@@ -326,8 +311,10 @@ static void redraw_tile(uint8_t x, uint8_t y) {
                     tile_data[index + 1] |= high & free_pixels;
                 }
             }
+        } else if (orbit_theme >= ORBIT_JURASSIC) {
+            palette = extra_arena_tile(orbit_theme, column, row, tile_data) ? ACCENT_CODE : BACKDROP_PALETTE;
         } else {
-            theme_arena_tile(orbit_theme, x - ARENA_X, y - ARENA_Y, tile_data);
+            theme_arena_tile(orbit_theme, column, row, tile_data);
             palette = BACKDROP_PALETTE;
         }
     }
@@ -336,7 +323,7 @@ static void redraw_tile(uint8_t x, uint8_t y) {
     uint8_t mask = 3u << shift;
     uint8_t bits = (palette - BACKDROP_PALETTE) << shift;
     if ((*entry & mask) != bits) {
-        uint8_t attr = palette | (y >= ARENA_Y + ARENA_TILE_BANK_ROW ? 8 : 0);
+        uint8_t attr = ARENA_ATTR(palette) | (y >= ARENA_Y + ARENA_TILE_BANK_ROW ? 8 : 0);
         *entry = (*entry & (uint8_t)~mask) | bits;
         /* The result text owns those map entries until the next arena. */
         if (!(y == 9 && previous_state == ORBIT_CLEAR && x >= 4 && x <= 15) &&
@@ -509,6 +496,12 @@ static void set_theme_palette(uint8_t theme) {
     uint16_t divider[] = {shade[0], shade[1], field[2], field[3]};
     uint16_t ui[] = {0, 0, 0, 0};
     if (theme == ORBIT_CLASSIC) divider[1] = field[1];
+    if (theme == ORBIT_ROUNDUP) divider[1] = shade[2];
+    if (theme == ORBIT_PIZZA) {
+        wall[3] = divider[3] = RGB(12, 2, 1);
+        divider[1] = shade[2];
+        divider[2] = RGB(1, 6, 9);
+    }
     set_bkg_palette(WALL_PALETTE, 1, wall);
     set_bkg_palette(DIVIDER_PALETTE, 1, divider);
     ui[3] = RGB(7, 13, 15);
@@ -526,10 +519,6 @@ static void set_theme_palette(uint8_t theme) {
     set_sprite_palette(0, 2, actors[theme]);
     ui[3] = field[2];
     set_sprite_palette(2, 1, ui);
-}
-
-static void center_text(uint8_t y, const char *message, uint8_t palette) {
-    write_text((20 - strlen(message)) >> 1, y, message, palette);
 }
 
 static void draw_home_selection(void) {
@@ -582,7 +571,7 @@ static void draw_guide(void) {
 static void draw_theme_selection(void) {
     uint8_t cursor = orbit_theme_cursor;
     uint8_t row, x;
-    uint8_t available = cursor <= orbit_theme_unlocked;
+    uint8_t available = THEME_AVAILABLE(cursor);
     if (cursor == previous_theme_cursor) return;
     previous_theme_cursor = cursor;
 
@@ -591,30 +580,53 @@ static void draw_theme_selection(void) {
     set_theme_palette(cursor);
     center_text(1, "THEMES", 1);
     center_text(3, theme_names[cursor], 3);
-    set_bkg_palette(DIVIDER_PALETTE, 1, field_colors[cursor]);
+    HIDE_SPRITES;
+    if (cursor >= ORBIT_JURASSIC) {
+        /* The tile thumbnail and the live sprite cels use separate VRAM ranges. */
+        static const uint8_t positions[] = {62, 64, 100, 61, 68, 89};
+        theme_load_sprites(cursor);
+        for (x = 0; x < 40; ++x) move_sprite(x, 0, 0);
+        for (x = 0; x < PILOT_COMPONENTS; ++x) {
+            set_sprite_tile(x, ORBIT_PILOT_FIRST_TILE + x);
+            set_sprite_prop(x, S_BANK);
+            move_sprite(x, 89 + ((x & 1) << 3), 80 + ((x & 2) << 2));
+        }
+        for (x = 0; x < 3; ++x) {
+            set_sprite_tile(ROCK_FIRST_SPRITE + x, ROCK_TILE + x);
+            set_sprite_prop(ROCK_FIRST_SPRITE + x, 1);
+            move_sprite(ROCK_FIRST_SPRITE + x, positions[2*x], positions[2*x+1]);
+        }
+        SHOW_SPRITES;
+    } else {
+        set_bkg_palette(DIVIDER_PALETTE, 1, field_colors[cursor]);
+    }
     theme_load_preview(cursor, 0);
     for (row = 0; row < 6; ++row) {
         for (x = 0; x < 8; ++x) {
             map_tiles[x] = (row << 3) + x;
-            map_palette[x] = 8 | 6;
+            map_palette[x] = 8 | (cursor >= ORBIT_JURASSIC ? WALL_PALETTE : DIVIDER_PALETTE);
         }
         set_bkg_tiles(6, 5 + row, 8, 1, map_tiles);
         set_bkg_attributes(6, 5 + row, 8, 1, map_palette);
     }
-    for (x = 0; x <= ORBIT_FORTRESS; ++x) {
+    for (x = 0; x <= ORBIT_LAST_THEME; ++x) {
         uint8_t tile = x == cursor ? PAUSE_CURSOR_TILE : LOCK_PIP_TILE;
-        uint8_t color = x == cursor ? 3 : (x <= orbit_theme_unlocked ? 1 : INACTIVE_PALETTE);
-        set_bkg_tiles(7 + x, 12, 1, 1, &tile);
-        set_bkg_attributes(7 + x, 12, 1, 1, &color);
+        uint8_t color = x == cursor ? 3 : (THEME_AVAILABLE(x) ? 1 : INACTIVE_PALETTE);
+        set_bkg_tiles(6 + x, 12, 1, 1, &tile);
+        set_bkg_attributes(6 + x, 12, 1, 1, &color);
     }
     if (!available) {
-        center_text(14, cursor == ORBIT_POND ? "BEAT EASY MODE" : "BEAT HARD IN POND", 2);
+        static const char *const requirements[] = {
+            "EASY IN CLASSIC", "HARD IN ANY THEME", "EASY IN ION VEIL",
+            "EASY IN POND", "EASY IN SOLAR FORGE"
+        };
+        center_text(14, requirements[cursor - ORBIT_POND], 2);
     } else if (cursor == orbit_theme_choice) {
         center_text(14, "ACTIVE", 1);
     }
     center_text(16, available ? "A EQUIP  B BACK" : "LOCKED   B BACK", 1);
     write_text(1, 12, "LEFT", 1);
-    write_text(14, 12, "RIGHT", 1);
+    write_text(15, 12, "RIGHT", 1);
     DISPLAY_ON;
 }
 
@@ -649,7 +661,7 @@ static void draw_pause_selection(void) {
 static void draw_difficulty_selection(void) {
     uint8_t easy = orbit_run_choice == ORBIT_EASY;
     uint8_t hard = orbit_run_choice == ORBIT_HARD;
-    uint8_t open = orbit_theme_unlocked >= ORBIT_POND;
+    uint8_t open = CAMPAIGN_CLEARED;
     if (orbit_run_choice == previous_run_choice) return;
     previous_run_choice = orbit_run_choice;
 
@@ -667,31 +679,11 @@ static void draw_difficulty_selection(void) {
         if (hard) write_text(4, 8, ">HARD LOCK  ", 2);
         else write_text(4, 8, " HARD LOCK  ", PAUSE_PALETTE);
     }
-    write_text(4, 11, easy ? " MORE ROCKS " : hard ? (open ? " FASTER PLAY" : " CLEAR EASY ") : " PICK SECTOR",
+    write_text(4, 11, easy ? "  STANDARD  " : hard ? (open ? " 25% FASTER " : " CLEAR EASY ") : " BEST TIMES ",
                PAUSE_PALETTE);
     write_text(4, 13, hard && !open ? "      B BACK" : "A OK  B BACK", PAUSE_PALETTE);
-    center_text(16, hard && open && orbit_theme_unlocked < ORBIT_FORTRESS && orbit_theme_choice != ORBIT_POND
-                    ? "POND FOR REWARD" : "               ", 1);
-}
-
-static void draw_level_selection(void) {
-    uint8_t sector;
-    char label[] = " 01";
-    if (previous_quick_difficulty != orbit_quick_difficulty) {
-        if (orbit_quick_difficulty == ORBIT_HARD) center_text(12, "SELECT  HARD", 3);
-        else center_text(12, "SELECT  EASY", PAUSE_PALETTE);
-        previous_quick_difficulty = orbit_quick_difficulty;
-    }
-    if (previous_sector_choice == orbit_sector_choice) return;
-    previous_sector_choice = orbit_sector_choice;
-    for (sector = 1; sector <= ORBIT_LAST_SECTOR; ++sector) {
-        uint8_t selected = sector == orbit_sector_choice;
-        uint8_t index = sector - 1u;
-        label[0] = selected ? '>' : ' ';
-        label[2] = '0' + sector;
-        write_text(4 + (index & 3) * 3, 8 + (index >> 2) * 2, label,
-                   selected ? 3 : PAUSE_PALETTE);
-    }
+    center_text(16, hard && open && !THEME_AVAILABLE(ORBIT_FORTRESS)
+                    ? "CLEAR FOR A THEME" : "                 ", 1);
 }
 
 static void draw_overlay(uint8_t state) {
@@ -711,38 +703,20 @@ static void draw_overlay(uint8_t state) {
         case ORBIT_DIFFICULTY:
             clear_screen_map(ORBIT_SCREEN_ROWS);
             draw_menu_frame();
-            write_text(5, 5, "DIFFICULTY", 3);
+            center_text(5, "PLAY", 3);
             break;
         case ORBIT_LEVEL_SELECT:
             clear_screen_map(ORBIT_SCREEN_ROWS);
             draw_menu_frame();
-            center_text(5, "LEVEL SELECT", 3);
-            center_text(6, "QUICK PLAY", PAUSE_PALETTE);
+            center_text(5, "QUICK PLAY", 3);
             center_text(13, "A GO  B BACK", PAUSE_PALETTE);
             break;
-        case ORBIT_CLEAR: write_text(4, 9, "SECTOR CLEAR", 3); break;
         case ORBIT_RETRY: write_text(6, 9, "TIME UP", 2); break;
+        case ORBIT_CLEAR:
         case ORBIT_WIN:
             HIDE_SPRITES;
             draw_menu_frame();
-            if (orbit_quick_play) {
-                center_text(6, "SECTOR CLEAR", 3);
-                center_text(9, "A PICK LEVEL", PAUSE_PALETTE);
-                center_text(12, "B HOME", PAUSE_PALETTE);
-                break;
-            }
-            center_text(6, orbit_difficulty == ORBIT_EASY ? "EASY CLEAR" : "HARD CLEAR", 3);
-            if (orbit_new_theme == ORBIT_POND) {
-                center_text(8, "POND OPEN", PAUSE_PALETTE);
-                center_text(10, "HARD OPEN", PAUSE_PALETTE);
-            } else if (orbit_new_theme == ORBIT_FORTRESS) {
-                center_text(8, "DEATH STAR", PAUSE_PALETTE);
-                center_text(10, "THEME OPEN", PAUSE_PALETTE);
-            } else if (orbit_difficulty == ORBIT_HARD && orbit_theme_unlocked < ORBIT_FORTRESS) {
-                center_text(8, "USE POND", PAUSE_PALETTE);
-                center_text(10, "FOR REWARD", PAUSE_PALETTE);
-            }
-            center_text(12, "PRESS START", PAUSE_PALETTE);
+            draw_results(state);
             break;
     }
 }
@@ -760,11 +734,12 @@ static void set_status_palette(uint8_t theme) {
         panel[2] = panel[6] = panel[10] = RGB(17, 17, 17);
         panel[3] = RGB(30, 30, 30);
     }
+    panel[7] = RGB(31, 7, 7);
     set_bkg_palette(1, 3, panel);
 }
 
 #define COCKPIT_BATCH 2
-static uint8_t cockpit_tiles[COCKPIT_BATCH * 16];
+#define cockpit_tiles orbit_scratch.hud
 static uint8_t cockpit_left;
 
 static void cockpit_pixel(uint8_t x, uint8_t y, uint8_t ink) {
@@ -800,6 +775,8 @@ static void cockpit_panel(uint8_t left, uint8_t right) {
 
 static void cockpit_text(uint8_t x, const char *message) {
     static const uint8_t lines[] = {0, 1, 3, 5, 6};
+    /* The sampled font rows omit the crossbar of the full-size 4. */
+    static const uint8_t small_four[] = {18, 18, 31, 2, 2};
     uint8_t y, px, bits, glyph;
     while (*message && x < cockpit_left + COCKPIT_BATCH * 8) {
         char character = *message++;
@@ -819,7 +796,7 @@ static void cockpit_text(uint8_t x, const char *message) {
         }
         glyph = character >= 'A' ? character - 'A' : 26 + character - '0';
         for (y = 0; y < 5; ++y) {
-            bits = glyphs[glyph][lines[y]];
+            bits = character == '4' ? small_four[y] : glyphs[glyph][lines[y]];
             for (px = 0; px < 5; ++px) {
                 if (bits & (0x10u >> px)) cockpit_pixel(x + px, y + 2, 3);
             }
@@ -828,13 +805,24 @@ static void cockpit_text(uint8_t x, const char *message) {
     }
 }
 
+static uint8_t pilot_status(void) {
+    if (orbit_stun > 180) return 4;
+    if (orbit_stun > 120) return 3;
+    if (orbit_stun > 60) return 2;
+    if (orbit_stun) return 1;
+    return orbit_recovery_frames ? 5 : 0;
+}
+
 static void draw_status(uint8_t level, uint8_t seconds, uint8_t stunned) {
+    static uint8_t previous_pulse;
+    uint8_t pulse = seconds == 1 && (animation_clock & 8);
+    char countdown[] = "STUN 0";
     uint8_t tile;
     uint8_t initial = previous_level == 255;
     uint8_t tens = seconds / 10u;
     char sector[] = "SECTOR 00";
     char time[] = "0:00";
-    if (previous_level == level && previous_seconds == seconds && previous_stunned == stunned) return;
+    if (previous_level == level && previous_seconds == seconds && previous_stunned == stunned && pulse == previous_pulse) return;
     sector[7] += level / 10;
     sector[8] += level % 10;
     time[0] += seconds == 60;
@@ -858,7 +846,11 @@ static void draw_status(uint8_t level, uint8_t seconds, uint8_t stunned) {
         } else {
             if (tile < 16) {
                 cockpit_panel(64, 119);
-                if (stunned) cockpit_text(79, "STUN");
+                if (stunned == 5) cockpit_text(80, "SAFE");
+                else if (stunned) {
+                    countdown[5] = '0' + stunned;
+                    cockpit_text(74, countdown);
+                }
             }
             if (tile >= 14) {
                 cockpit_panel(120, 159);
@@ -873,9 +865,11 @@ static void draw_status(uint8_t level, uint8_t seconds, uint8_t stunned) {
         for (tile = 0; tile < 20; ++tile) map_tiles[tile] = COCKPIT_TILE + tile;
         set_bkg_tiles(0, 0, 20, 1, map_tiles);
     }
-    if (initial || previous_stunned != stunned || (previous_seconds <= 10) != (seconds <= 10)) {
+    if (initial || pulse != previous_pulse || previous_stunned != stunned || (previous_seconds <= 10) != (seconds <= 10)) {
         for (tile = 0; tile < 20; ++tile) {
-            uint8_t palette = tile < 8 ? 1 : tile < 15 ? (stunned || seconds <= 10 ? 2 : 3) : (seconds <= 10 ? 2 : 1);
+            uint8_t palette = 1;
+            if (tile >= 8 && tile < 15) palette = stunned && stunned != 5 ? 2 : 3;
+            if (tile >= 15 && seconds <= 10 && !pulse) palette = 2;
             map_palette[tile] = S_BANK | palette;
         }
         set_bkg_attributes(0, 0, 20, 1, map_palette);
@@ -883,6 +877,7 @@ static void draw_status(uint8_t level, uint8_t seconds, uint8_t stunned) {
     previous_level = level;
     previous_seconds = seconds;
     previous_stunned = stunned;
+    previous_pulse = pulse;
 }
 
 static void draw_pilot(uint8_t visible, uint8_t moving) {
@@ -894,7 +889,10 @@ static void draw_pilot(uint8_t visible, uint8_t moving) {
 
     if (moving && (dx || dy)) {
         thrust = (animation_clock & 3) != 0;
-        if (dx && dy) {
+        if (orbit_theme >= ORBIT_JURASSIC) {
+            pilot_pose = 0;
+            if (dx && orbit_theme != ORBIT_PIZZA) pilot_flip = dx > 0 ? S_FLIPX : 0;
+        } else if (dx && dy) {
             pilot_pose = 0;
             pilot_flip = (dx < 0 ? S_FLIPX : 0) | (dy > 0 ? S_FLIPY : 0);
         } else if (dy) {
@@ -908,15 +906,25 @@ static void draw_pilot(uint8_t visible, uint8_t moving) {
     previous_ship_x = orbit_ship_x;
     previous_ship_y = orbit_ship_y;
 
-    if (!visible || (orbit_stun && !(orbit_stun & 8))) {
+    if (!visible) {
         for (component = 0; component < PILOT_COMPONENTS; ++component) {
             move_sprite(component, 0, 0);
         }
         return;
     }
 
+    /* Pond uses the alternate frame for eyelids, independent of motion. */
+    if (orbit_theme == ORBIT_POND) {
+        thrust = (animation_clock & 127u) >= 122u;
+        pilot_flip = 0;
+    }
     tile = ORBIT_PILOT_FIRST_TILE + pilot_pose + (thrust ? 4u : 0u);
-    prop = S_BANK | pilot_flip | (orbit_stun ? PILOT_STUN_PALETTE : 0);
+    prop = S_BANK | pilot_flip;
+    if (orbit_stun) {
+        if (orbit_stun & 8) prop |= PILOT_STUN_PALETTE;
+    } else if (orbit_recovery_frames) {
+        prop |= 3;
+    }
     /* Hardware flips each tile independently, so mirror the quadrant order too. */
     mirror = ((pilot_flip & S_FLIPX) ? 1u : 0u) | ((pilot_flip & S_FLIPY) ? 2u : 0u);
     for (component = 0; component < PILOT_COMPONENTS; ++component) {
@@ -930,11 +938,15 @@ static void draw_pilot(uint8_t visible, uint8_t moving) {
 static void animate_rocks(uint8_t step) {
     volatile OAM_item_t *sprite = &shadow_OAM[ROCK_FIRST_SPRITE];
     uint8_t index, variant = 0;
-    uint8_t flap = orbit_theme == ORBIT_POND || orbit_theme == ORBIT_FORTRESS;
+    uint8_t flap = orbit_theme == ORBIT_FORTRESS;
     for (index = 0; index < orbit_rock_count; ++index, ++sprite) {
         uint8_t phase = ((step + index) >> 1) & 3;
         if (index & 1) phase = -phase & 3;
-        if (flap) {
+        if (orbit_theme == ORBIT_POND || orbit_theme >= ORBIT_JURASSIC) {
+            /* Wings move high, level, low, level around a stationary body. */
+            phase = (step + index) & 3u;
+            sprite->tile = ROCK_TILE + (phase == 3 ? 1 : phase);
+        } else if (flap) {
             uint8_t frame = variant + phase;
             if (frame >= ROCK_VARIANTS) frame -= ROCK_VARIANTS;
             sprite->tile = ROCK_TILE + frame;
@@ -953,13 +965,15 @@ static void draw_actors(uint8_t visible, uint8_t moving) {
     uint8_t step;
     if (moving) ++animation_clock;
     draw_pilot(visible, moving);
-    step = animation_clock >> 3;
+    step = orbit_theme == ORBIT_POND ? animation_clock >> 2 : animation_clock >> 3;
     if (count && (previous_actor_phase != step || previous_actor_count != count)) {
         animate_rocks(step);
         previous_actor_phase = step;
         previous_actor_count = count;
     }
     for (index = 0; index < count; ++index, ++sprite, ++rock) {
+        if (orbit_theme == ORBIT_JURASSIC || orbit_theme == ORBIT_ROUNDUP)
+            sprite->prop = 1 | (rock->vx < 0 ? S_FLIPX : 0);
         sprite->x = (rock->x >> ORBIT_FP_SHIFT) + 4;
         sprite->y = (rock->y >> ORBIT_FP_SHIFT) + 12;
     }
@@ -1020,6 +1034,18 @@ static void load_ui_tiles(void) {
         /* Selection cursor. */
         0,0, 0,0, 0x20,0x20, 0x30,0x30, 0x38,0x38, 0x30,0x30, 0x20,0x20, 0,0
     };
+    static const uint8_t symbols[][7] = {
+        {25,26,2,4,8,11,19}, {4,4,31,14,14,17,0},
+        {0,0,0,0,0,6,6}, {0,4,4,0,4,4,0}, {0,0,0,14,0,0,0}
+    };
+    uint8_t i, row;
+    for (i = 0; i < 5; ++i) {
+        memset(tile_data, 0, sizeof(tile_data));
+        for (row = 0; row < 7; ++row) {
+            tile_data[row * 2] = tile_data[row * 2 + 1] = symbols[i][row] << 1;
+        }
+        set_bkg_data(48 + i, 1, tile_data);
+    }
     set_bkg_data(LOCK_PIP_TILE, 3, sidebar);
     set_bkg_data(PAUSE_RAIL_TILE, 4, pause_tiles);
     set_sprite_data(EMITTER_TILE, 1, emitter);
@@ -1037,6 +1063,10 @@ void render_init(void) BANKED {
         RGB(0, 0, 0), RGB(15, 3, 19), RGB(30, 5, 23), RGB(31, 26, 25)
     };
     set_theme_palette(orbit_theme);
+    static const uint16_t safe_palette[] = {
+        RGB(0, 0, 0), RGB(31, 31, 31), RGB(2, 22, 26), RGB(29, 31, 31)
+    };
+    set_sprite_palette(3, 1, safe_palette);
     set_sprite_palette(PILOT_STUN_PALETTE, 1, stun_palette);
     memset(tile_data, 0, sizeof(tile_data));
     set_bkg_data(0, 1, tile_data);
@@ -1069,6 +1099,18 @@ void render_init(void) BANKED {
 }
 
 void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
+    if ((state == ORBIT_WIN && !orbit_quick_play) || state == ORBIT_STATS) {
+        if (previous_state != state) {
+            HIDE_SPRITES;
+            DISPLAY_OFF;
+            clear_screen_map(ORBIT_SCREEN_ROWS);
+            set_bkg_palette(0, 4, backgrounds);
+            draw_results(state);
+            DISPLAY_ON;
+            previous_state = state;
+        }
+        return;
+    }
     if (state == ORBIT_THEMES) {
         if (previous_state != state) {
             HIDE_SPRITES;
@@ -1087,6 +1129,9 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
             clear_screen_map(ORBIT_SCREEN_ROWS);
             set_theme_palette(orbit_theme);
             set_bkg_palette(BACKDROP_PALETTE, 1, backdrop_colors[orbit_theme]);
+            if (orbit_theme >= ORBIT_JURASSIC)
+                set_bkg_palette(0, 1, accent_colors[orbit_theme - ORBIT_JURASSIC]);
+            for (uint8_t i = 0; i < ORBIT_MAX_ROCKS; ++i) set_sprite_prop(i + ROCK_FIRST_SPRITE, 1);
             set_status_palette(orbit_theme);
             if (orbit_theme == ORBIT_CLASSIC) {
                 VBK_REG = 1;
@@ -1108,7 +1153,7 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
             pilot_pose = orbit_theme == ORBIT_CLASSIC ? 0 : 8;
             pilot_flip = 0;
             previous_actor_phase = 255;
-            draw_status(level, seconds, orbit_stun != 0);
+            draw_status(level, seconds, pilot_status());
             DISPLAY_ON;
         }
         if (state == ORBIT_PAUSED) {
@@ -1121,16 +1166,18 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
             previous_run_choice = 255;
         } else if (state == ORBIT_LEVEL_SELECT) {
             HIDE_SPRITES;
-            previous_sector_choice = 255;
-            previous_quick_difficulty = 255;
+            reset_level_selection();
         } else if (state != ORBIT_READY) {
             SHOW_SPRITES;
-            if (previous_state != ORBIT_PLAY && previous_state != 255) draw_arena_map();
+            if (previous_state != ORBIT_PLAY && previous_state != 255 &&
+                previous_state != ORBIT_DIFFICULTY && previous_state != ORBIT_LEVEL_SELECT) {
+                draw_arena_map();
+            }
         }
-        if (state == ORBIT_WIN) {
-            DISPLAY_OFF;
-            redraw_arena();
-            DISPLAY_ON;
+        if (state == ORBIT_WIN || state == ORBIT_CLEAR) {
+            /* Finish only the last divider before putting the results on top. */
+            update_lines();
+            redraw_queued_tiles(255);
         }
         draw_overlay(state);
         previous_state = state;
@@ -1155,8 +1202,8 @@ void render_frame(uint8_t level, uint8_t seconds, uint8_t state) BANKED {
         SCY_REG = orbit_guide_scroll;
         return;
     }
-    draw_status(level, seconds, orbit_stun != 0 && state == ORBIT_PLAY);
-    if (state == ORBIT_WIN) return;
+    draw_status(level, seconds, state == ORBIT_PLAY ? pilot_status() : 0);
+    if (state == ORBIT_WIN || state == ORBIT_CLEAR) return;
     update_lines();
     draw_actors(state == ORBIT_PLAY || state == ORBIT_CLEAR || state == ORBIT_RETRY, state == ORBIT_PLAY);
     draw_emitters(state == ORBIT_PLAY);

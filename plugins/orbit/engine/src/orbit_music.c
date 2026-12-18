@@ -1,10 +1,11 @@
 #pragma bank 255
 #include <gb/gb.h>
 #include "orbit.h"
+#include "orbit_audio.h"
 
 #define FRAMES_PER_STEP 9u
 #define TITLE_AUDIO_OUTPUTS 0xf7u
-#define GAME_AUDIO_OUTPUTS 0x11u
+#define GAME_AUDIO_OUTPUTS 0xbbu
 #define HOLD 1u
 
 typedef struct {
@@ -47,7 +48,17 @@ static const uint8_t bass_wave[] = {
 
 static uint8_t frame_countdown, bar, step;
 
-static void mute_title_channels(void) {
+/* Pulse 1 handles action sweeps, noise handles breaks and pulse 2 carries
+ * cues. A menu cue briefly borrows the title echo without moving the beat. */
+static uint8_t menu_frames, paused, isolation_index, pending_chimes;
+static uint8_t phrase_length, phrase_step, note_wait, record_pending;
+
+static void reset_cues(void) {
+    menu_frames = paused = isolation_index = pending_chimes = 0;
+    phrase_length = phrase_step = note_wait = record_pending = 0;
+}
+
+static void mute_channels(void) {
     NR12_REG = 0;
     NR22_REG = 0;
     NR32_REG = 0;
@@ -56,8 +67,9 @@ static void mute_title_channels(void) {
 
 void title_music_start(void) BANKED {
     uint8_t i;
+    reset_cues();
     NR51_REG = 0;
-    mute_title_channels();
+    mute_channels();
     NR10_REG = 0;
     NR30_REG = 0;
     for (i = 0; i < sizeof(bass_wave); ++i) AUD3WAVE[i] = bass_wave[i];
@@ -84,7 +96,7 @@ void title_music_tick(void) BANKED {
         NR14_REG = 0x80u | (uint8_t)(notes->lead >> 8);
     }
 
-    if (notes->echo) {
+    if (notes->echo && !menu_frames) {
         NR21_REG = 0x40u;
         NR22_REG = 0x43u;
         NR23_REG = (uint8_t)notes->echo;
@@ -114,8 +126,134 @@ void title_music_tick(void) BANKED {
 
 void title_music_stop(void) BANKED {
     NR51_REG = 0;
-    mute_title_channels();
+    mute_channels();
     NR10_REG = 0;
     NR30_REG = 0;
     NR51_REG = GAME_AUDIO_OUTPUTS;
+}
+
+/* The last cut can isolate two rooms. Even with both chimes and the
+ * record tag the sector phrase finishes inside the 72-frame result. */
+static const uint16_t chimes[ORBIT_MAX_ROCKS] = {
+    1547, 1602, 1649, 1714, 1750, 1798, 1825, 1849, 1881, 1899, 1923, 1936
+};
+
+typedef struct {
+    uint16_t pitch;
+    uint8_t frames;
+} CueNote;
+
+/* Starline's opening C-F-G-A figure, extended through the turnaround
+ * for a campaign win. */
+static const CueNote victory[] = {
+    {1798, 6}, {1860, 6}, {1881, 4}, {1899, 12},
+    {1798, 6}, {1849, 6}, {1881, 5}, {1936, 10},
+    {1923, 5}, {1899, 5}, {1881, 5}, {1860, 16}
+};
+#define SECTOR_NOTES 4u
+#define CAMPAIGN_NOTES (sizeof(victory) / sizeof(*victory))
+static const CueNote record_tag[] = {
+    {1860, 3}, {1899, 3}, {1923, 3}, {1954, 10}
+};
+
+static void cue(uint16_t pitch, uint8_t envelope) {
+    NR21_REG = 0x40u;
+    NR22_REG = envelope;
+    NR23_REG = (uint8_t)pitch;
+    NR24_REG = 0x80u | (uint8_t)(pitch >> 8);
+}
+
+static void sweep(uint16_t pitch, uint8_t rate, uint8_t envelope, uint8_t length) {
+    NR10_REG = rate;
+    NR11_REG = 0x80u | length;
+    NR12_REG = envelope;
+    NR13_REG = (uint8_t)pitch;
+    NR14_REG = 0xc0u | (uint8_t)(pitch >> 8);
+}
+
+void audio_reset(void) BANKED {
+    reset_cues();
+    mute_channels();
+    NR51_REG = GAME_AUDIO_OUTPUTS;
+}
+
+void audio_pause(void) BANKED {
+    paused = 1;
+    menu_frames = 0;
+    mute_channels();
+}
+
+void audio_resume(void) BANKED {
+    paused = 0;
+}
+
+void audio_play(OrbitSound sound) BANKED {
+    switch (sound) {
+    case ORBIT_SFX_MENU_TICK:
+        menu_frames = 3;
+        cue(1849, 0x31u);
+        break;
+    case ORBIT_SFX_CONFIRM:
+        menu_frames = 10;
+        cue(1798, 0x51u);
+        break;
+    case ORBIT_SFX_FIRE:
+        sweep(1810, 0x1cu, 0x71u, 34);
+        break;
+    case ORBIT_SFX_BREAK:
+        /* A soft wash of long-mode noise for Pond. The other themes
+         * get a shorter, brighter burst of metallic short-mode noise. */
+        NR41_REG = 20;
+        NR42_REG = orbit_theme == ORBIT_POND ? 0x53u : 0x82u;
+        NR43_REG = orbit_theme == ORBIT_POND ? 0x44u : 0x2bu;
+        NR44_REG = 0xc0u;
+        break;
+    case ORBIT_SFX_STUN:
+        sweep(1680, 0x3bu, 0x93u, 1);
+        break;
+    case ORBIT_SFX_RECOVER:
+    case ORBIT_SFX_COUNTDOWN:
+        if (!note_wait && !pending_chimes && !menu_frames)
+            cue(sound == ORBIT_SFX_RECOVER ? 1936 : 1825, 0x41u);
+        break;
+    case ORBIT_SFX_ISOLATE:
+        ++pending_chimes;
+        menu_frames = 0;
+        break;
+    case ORBIT_SFX_SECTOR_CLEAR:
+    case ORBIT_SFX_CAMPAIGN_CLEAR:
+        phrase_length = sound == ORBIT_SFX_SECTOR_CLEAR ? SECTOR_NOTES : CAMPAIGN_NOTES;
+        phrase_step = 0;
+        break;
+    case ORBIT_SFX_RECORD:
+        record_pending = 1;
+        break;
+    }
+}
+
+void audio_tick(void) BANKED {
+    const CueNote *note;
+    if (menu_frames) {
+        if (--menu_frames == 6) cue(1860, 0x52u);
+    }
+    if (paused || (note_wait && --note_wait)) return;
+    if (pending_chimes) {
+        --pending_chimes;
+        cue(chimes[isolation_index], 0x82u);
+        if (isolation_index < ORBIT_MAX_ROCKS - 1u) ++isolation_index;
+        note_wait = 6;
+        return;
+    }
+    if (phrase_step < phrase_length) {
+        note = &victory[phrase_step++];
+    } else if (record_pending) {
+        note = &record_tag[phrase_step++ - phrase_length];
+        if (phrase_step - phrase_length == sizeof(record_tag) / sizeof(*record_tag)) {
+            record_pending = 0;
+        }
+    } else {
+        return;
+    }
+    cue(note->pitch, 0x83u);
+    note_wait = note->frames;
 }

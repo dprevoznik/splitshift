@@ -5,9 +5,11 @@
 #define SHOT_GROWTH 2
 #define ROOM_SPLIT_SPAN (4 * ORBIT_RADIUS + 2)
 
+OrbitScratch orbit_scratch;
 OrbitRoom orbit_rooms[ORBIT_MAX_WALLS + 1];
 OrbitWall orbit_walls[ORBIT_MAX_WALLS];
 uint8_t orbit_wall_count;
+uint8_t orbit_divider_broken, orbit_isolations_this_cut;
 OrbitShot orbit_shot;
 static uint8_t growth_half_pixel;
 
@@ -64,7 +66,7 @@ static uint8_t room_can_split(const OrbitRoom *room, uint8_t rock_count) {
 }
 
 static uint8_t shot_commits(void) {
-    static uint8_t room_counts[ORBIT_MAX_WALLS + 1];
+    uint8_t *room_counts = orbit_scratch.counts;
     const OrbitWall *wall = &orbit_shot.wall;
     uint8_t old_index = orbit_shot.room;
     uint8_t new_index = orbit_wall_count + 1;
@@ -103,8 +105,14 @@ static uint8_t shot_commits(void) {
     for (index = 0; index < orbit_rock_count; ++index) orbit_rocks[index].room = next_rooms[index];
 
     if (room_counts[old_index] && room_counts[new_index]) {
-        if (room_counts[old_index] == 1) fx_room_lock(old_index, 0);
-        if (room_counts[new_index] == 1) fx_room_lock(new_index, 1);
+        if (room_counts[old_index] == 1) {
+            ++orbit_isolations_this_cut;
+            fx_room_lock(old_index, 0);
+        }
+        if (room_counts[new_index] == 1) {
+            ++orbit_isolations_this_cut;
+            fx_room_lock(new_index, 1);
+        }
     }
     return occupied_rooms == orbit_rock_count;
 }
@@ -156,6 +164,7 @@ uint8_t arena_tick(void) BANKED {
         if (along < lo) impact = wall->lo;
         else if (along > hi) impact = wall->hi;
         else impact = (uint8_t)(along >> ORBIT_FP_SHIFT);
+        orbit_divider_broken = 1;
         fx_wall_break(wall->vertical ? wall->fixed : impact,
                       wall->vertical ? impact : wall->fixed, wall->vertical);
         orbit_shot.active = 0;
